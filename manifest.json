@@ -1,6 +1,6 @@
 {
   "name": "Dashboard Casa",
-  "short_name": "Casa",
+  "short_name": "Dashboard Casa",
   "description": "Panel familiar: agenda, compra, tareas, abuelos, recetas y fotos",
   "lang": "es",
   "start_url": "./",
