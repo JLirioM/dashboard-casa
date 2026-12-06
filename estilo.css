@@ -333,3 +333,101 @@ button[disabled] { opacity: .4; cursor: default; }
 .modo-movil .n-pie { display: block; }
 .modo-movil .fp-izq .reloj { font-size: 64px; }
 .modo-movil .foto-pie { display: block; padding: 20px; }
+
+/* ===== v8 ===== */
+/* Retén (día rosa): negro con rosa */
+.chip-turno.reten { box-shadow: inset 0 0 0 2px #E91E63; }
+.chip-turno.reten .segs i.on { background: #E91E63; }
+.mtn.reten i.on { background: #E91E63; border-color: #E91E63; color: #fff; }
+.opcion.op-reten.activo { background: #212121; border-color: #E91E63; box-shadow: inset 0 0 0 2px #E91E63; }
+.opcion.op-lirio.activo { background: #5E35B1; border-color: #5E35B1; }
+.opcion.op-cerezo.activo { background: #A3132B; border-color: #A3132B; }
+button.chip { font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+button.duerme, button.falta { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.celda { cursor: pointer; }
+.dia-cab { cursor: pointer; }
+
+/* Aviso con Deshacer */
+.aviso { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.aviso.con-boton { pointer-events: auto; }
+.aviso-b { margin-left: 16px; color: #FFC46B; font-weight: 700; font-size: 17px; padding: 6px 4px; }
+
+/* Habituales y sugerencias */
+.habituales, .sugerencias { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-items: center; align-items: center; margin: -4px 0 12px; }
+.sugerencias:empty { display: none; }
+.hab-tit { font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #625D54; margin-right: 10px; }
+.hab { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D6D1C6; background: #fff; font-size: 16px; font-weight: 500; margin: 0 8px 8px 0; }
+.sugerencias .hab { border-color: #1B1A17; }
+.comprados { margin-top: 10px; }
+.tit-sec { font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #625D54; margin: 6px 4px 10px; }
+.modo-marco .vista-compra .pantalla, .modo-marco.vista-compra .pantalla { overflow-y: auto; }
+
+/* Avisos de mañana en Inicio */
+.avisos { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin: -6px 0 10px; -webkit-flex: none; flex: none; }
+.av { display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: center; align-items: center; height: 38px; padding: 0 14px; border-radius: 12px; background: #fff; border: 1px solid #E6E2DA; font-size: 16px; font-weight: 600; margin: 0 8px 6px 0; }
+.av .ico, .av .punto { margin-right: 8px; }
+.av-falta { border: 2px dashed #1E3A5F; color: #1E3A5F; background: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+
+/* Ventana ¿quién duerme? */
+.modal-fondo { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .45); z-index: 40; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; padding: 20px; }
+.modal { background: #fff; border-radius: 20px; padding: 24px; width: 100%; max-width: 520px; }
+.modal h2 { font-size: 24px; font-weight: 650; margin-bottom: 16px; }
+
+/* Vista de un día */
+.dia-vista { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; }
+.dia-ev { -webkit-flex: 1.2; flex: 1.2; min-width: 0; margin-right: 16px; }
+.dia-sel { -webkit-flex: 1; flex: 1; min-width: 0; overflow-y: auto; }
+.form-ev { margin: 12px 0 0; }
+.form-ev #ev-hora { -webkit-flex: 0 0 96px; flex: 0 0 96px; width: 96px; height: 52px; border-radius: 14px; border: 1px solid #D6D1C6; background: #fff; padding: 0 12px; font-size: 18px; margin: 0 10px 8px 0; }
+.selector { margin-bottom: 14px; }
+.selector h3 { font-size: 15px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #625D54; margin: 0 0 8px; }
+.selector .quienes { margin-bottom: 4px; }
+.nota { font-size: 15px; color: #1E3A5F; font-weight: 600; margin: 2px 0 8px; }
+.modo-movil .dia-vista { display: block; }
+.modo-movil .dia-ev { margin: 0 0 14px; }
+
+/* ===== Modo oscuro ===== */
+body.oscuro, .oscuro .movil { background: #141311; color: #EDEAE4; }
+.oscuro .panel, .oscuro .bloque, .oscuro .tarjeta, .oscuro .receta, .oscuro .celda, .oscuro .modal, .oscuro .av { background: #1F1E1B; border-color: #33312C; color: #EDEAE4; }
+.oscuro .celda.finde { background: #191816; }
+.oscuro .celda.hoy { border-color: #EDEAE4; }
+.oscuro .sub, .oscuro .nada, .oscuro .dia-nombre, .oscuro .ev-quien, .oscuro .ev-lugar, .oscuro .item-cant, .oscuro .grupo, .oscuro .ley, .oscuro .t-texto span,
+.oscuro .t-horas span, .oscuro .celda-num span, .oscuro .turno-c, .oscuro .ev-c-h, .oscuro .mas, .oscuro .sep-semana, .oscuro .semana-cab span, .oscuro .bloque h2,
+.oscuro .item-meta, .oscuro .sync, .oscuro .m-tiempo, .oscuro .paso-cab, .oscuro .hab-tit, .oscuro .tit-sec, .oscuro .selector h3, .oscuro .lbl, .oscuro .tab,
+.oscuro .alta p, .oscuro .ajustes p, .oscuro .cargando, .oscuro .turno > span:first-child { color: #A8A296; }
+.oscuro .ev-hora { color: #CFC9BD; }
+.oscuro .col-cab h2, .oscuro .tab.activo { color: #EDEAE4; }
+.oscuro .ev, .oscuro .item, .oscuro .tabbar { border-color: #2A2925; }
+.oscuro .item.hecho .item-texto { color: #7A756C; }
+.oscuro .caja { border-color: #7A756C; }
+.oscuro .caja.marcada, .oscuro .cuenta { background: #EDEAE4; border-color: #EDEAE4; color: #141311; }
+.oscuro .principal { background: #EDEAE4; color: #141311; }
+.oscuro .sec, .oscuro .opcion, .oscuro .volver, .oscuro .nav-b, .oscuro .hab { background: #1F1E1B; border-color: #3A3833; color: #EDEAE4; }
+.oscuro .sec.activo, .oscuro .opcion.activo, .oscuro .nav-b.activo { background: #EDEAE4; border-color: #EDEAE4; color: #141311; }
+.oscuro .opcion.op-reten.activo { background: #212121; color: #fff; border-color: #E91E63; }
+.oscuro .opcion.op-lirio.activo { background: #5E35B1; border-color: #5E35B1; color: #fff; }
+.oscuro .opcion.op-cerezo.activo { background: #A3132B; border-color: #A3132B; color: #fff; }
+.oscuro .sugerencias .hab { border-color: #EDEAE4; }
+.oscuro .ver { background: #2A2925; color: #EDEAE4; }
+.oscuro .tabbar { background: #1F1E1B; }
+.oscuro .form input[type=text], .oscuro .form select, .oscuro .alta input, .oscuro .form-ev #ev-hora { background: #1F1E1B; border-color: #3A3833; color: #EDEAE4; }
+.oscuro .chip-turno { background: #3A3833; }
+.oscuro .chip-turno.reten { background: #2A2925; }
+.oscuro .chip-duerme { background: #23324A; color: #C9D8EE; }
+.oscuro .chip-falta, .oscuro .falta, .oscuro .av-falta { border-color: #8FB0D9; color: #C9D8EE; background: transparent; }
+.oscuro .nota { color: #C9D8EE; }
+.oscuro .mtn i { border-color: #4A4740; color: #A8A296; }
+.oscuro .mtn i.on { background: #EDEAE4; border-color: #EDEAE4; color: #141311; }
+.oscuro .mtn.reten i.on { background: #E91E63; border-color: #E91E63; color: #fff; }
+.oscuro .barras i { background: #33312C; }
+.oscuro .barras i.on { background: #EDEAE4; }
+.oscuro .sem-dia { background: #2A2925; color: #A8A296; }
+.oscuro .etq-alta { background: #4A1F1F; color: #F4A9A9; }
+.oscuro .item-meta.tarde, .oscuro .sub.tarde, .oscuro .sync.mal { color: #F28B82; }
+.oscuro .t-horas { border-color: #33312C; }
+.oscuro .aviso { background: #EDEAE4; color: #141311; }
+.oscuro .aviso-b { color: #9A5B00; }
+.modo-marco.vista-compra .rejilla { -webkit-flex: none; flex: none; overflow: visible; }
+.form-ev #ev-titulo { -webkit-flex: 1 1 160px; flex: 1 1 160px; }
+.form-ev select { max-width: 160px; }
+.oscuro .cuadro[style*="212121"] { background: #EDEAE4 !important; }

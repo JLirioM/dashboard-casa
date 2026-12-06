@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '7'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '8'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -22,8 +22,9 @@
   var QUIENES = ['Javi', 'Rocío', 'Pantalla'];
   var CATEGORIAS = ['Fruta y verdura', 'Carne y pescado', 'Lácteos y huevos', 'Panadería', 'Despensa',
     'Congelados', 'Bebidas', 'Limpieza', 'Higiene', 'Otros'];
-  var TURNOS = { 'Mañana': [1, 0, 0], 'Doblete': [1, 1, 0], 'Guardia': [1, 1, 1] };
-  var TURNO_LARGO = { 'Mañana': 'de mañana', 'Doblete': 'de doblete (mañana y tarde)', 'Guardia': 'de guardia (mañana, tarde y noche)' };
+  var TURNOS = { 'Mañana': [1, 0, 0], 'Doblete': [1, 1, 0], 'Guardia': [1, 1, 1], 'Retén': [1, 0, 0] };
+  var TURNO_LARGO = { 'Mañana': 'de mañana', 'Doblete': 'de doblete (mañana y tarde)', 'Guardia': 'de guardia (mañana, tarde y noche)', 'Retén': 'de retén (día rosa)' };
+  var DOS_HORAS = 2 * 60 * 60 * 1000; // lo tachado se sigue viendo 2 horas en todos los aparatos
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre',
@@ -108,7 +109,22 @@
   // ---------- Datos de la hoja ----------
 
   function cfg(k, def) { var c = E.datos && E.datos.config; return c && c[k] ? c[k] : def; }
-  function color(n) { return cfg('Color ' + n, COLORES[n] || '#8C867B'); }
+  function color(n) {
+    var c = cfg('Color ' + n, COLORES[n] || '#8C867B'), m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
+    // En modo oscuro, el negro de Rocío no se vería: se pinta en gris claro.
+    if (esOscuro() && m && parseInt(m[1], 16) * 0.299 + parseInt(m[2], 16) * 0.587 + parseInt(m[3], 16) * 0.114 < 60) return '#BDBDBD';
+    return c;
+  }
+  function esOscuro() {
+    var t = leer('dc_tema') || 'auto';
+    if (t === 'oscuro') return true;
+    if (t === 'claro') return false;
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+  }
+  function textoFecha(d) { return dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + '/' + d.getFullYear(); }
+  function norm(t) { return limpiar(t).toLowerCase(); }
+  function reciente(f) { return !!f._cierre && ahoraMs() - f._cierre < DOS_HORAS; }
+  function puenteNuevo() { return !!(E.datos && E.datos.version >= 3); }
   function filas(n) { return (E.datos && E.datos[n]) || []; }
 
   function eventosDe(d) {
@@ -157,14 +173,14 @@
 
   function compraVisible() {
     return filas('compra').filter(function (f) {
-      return f.Estado === 'Pendiente' || (f.Estado === 'Comprado' && (E.verComprados || E.recien['Compra' + f.fila]));
+      return f.Estado === 'Pendiente' || (f.Estado === 'Comprado' && (reciente(f) || E.recien['Compra' + f.fila]));
     });
   }
   function compraPendiente() { return filas('compra').filter(function (f) { return f.Estado === 'Pendiente'; }); }
 
   function tareasVisibles() {
     var l = filas('tareas').filter(function (f) {
-      return f.Estado === 'Pendiente' || (f.Estado === 'Hecha' && (E.verHechas || E.recien['Tareas' + f.fila]));
+      return f.Estado === 'Pendiente' || (f.Estado === 'Hecha' && (E.verHechas || reciente(f) || E.recien['Tareas' + f.fila]));
     });
     l.sort(function (a, b) {
       var x = fecha(a['Fecha límite']), y = fecha(b['Fecha límite']);
@@ -457,10 +473,10 @@
 
   function chipsDia(d) {
     var h = '', t = turnoDe(d), a = abuelosDe(d);
-    if (t) h += '<span class="chip chip-turno">Rocío · ' + esc(t) + segs(t) + '</span>';
+    if (t) h += '<span class="chip chip-turno' + (t === 'Retén' ? ' reten' : '') + '">Rocío · ' + esc(t) + segs(t) + '</span>';
     if (a.vienen) h += '<span class="chip" style="background:' + esc(color(a.vienen)) + ';color:#fff">' + esc(a.vienen) + '</span>';
-    if (a.duerme) h += '<span class="chip chip-duerme">' + I.lunaP + 'Duerme ' + esc(a.duerme) + '</span>';
-    else if (faltaAbuela(d)) h += '<span class="chip chip-falta">' + I.lunaP + '¿Quién duerme?</span>';
+    if (a.duerme) h += '<button type="button" class="chip chip-duerme" data-accion="duerme" data-fecha="' + textoFecha(d) + '">' + I.lunaP + 'Duerme ' + esc(a.duerme) + '</button>';
+    else if (faltaAbuela(d)) h += '<button type="button" class="chip chip-falta" data-accion="duerme" data-fecha="' + textoFecha(d) + '">' + I.lunaP + '¿Quién duerme?</button>';
     return h;
   }
 
@@ -473,7 +489,7 @@
 
   function bloqueDia(d, vacioTexto) {
     var ev = eventosDe(d), chips = chipsDia(d);
-    var h = '<div class="dia"><div class="dia-cab"><span class="dia-nombre">' + esc(nombreDia(d)) + '</span>' + chips + '</div>';
+    var h = '<div class="dia"><div class="dia-cab" data-accion="dia" data-fecha="' + textoFecha(d) + '"><span class="dia-nombre">' + esc(nombreDia(d)) + '</span>' + chips + '</div>';
     if (ev.length) ev.forEach(function (e) { h += filaEvento(e); });
     else if (vacioTexto) h += '<div class="nada">' + vacioTexto + '</div>';
     return h + '</div>';
@@ -557,9 +573,9 @@
       t('calendario', I.cal, 'Calendario') + t('recetas', I.libro, 'Recetas') + '</nav>';
   }
 
-  function barra(titulo, sub, derecha) {
+  function barra(titulo, sub, derecha, volverA, volverTexto) {
     var marco = modo() === 'marco';
-    return '<header class="barra">' + (marco ? '<button type="button" class="volver" data-ir="inicio">' + I.izq + 'Inicio</button>' : '') +
+    return '<header class="barra">' + (marco || volverA ? '<button type="button" class="volver" data-ir="' + (volverA || 'inicio') + '">' + I.izq + (volverTexto || 'Inicio') + '</button>' : '') +
       '<div class="barra-t"><h1>' + titulo + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' +
       (derecha || '') + (marco ? '<span class="reloj-p js-hora">' + horaTexto() + '</span>' : '') + '</header>';
   }
@@ -609,7 +625,7 @@
     tl.forEach(function (f) { tareas += itemTarea(f, true); });
     tareas += '</div></section>';
 
-    return '<div class="pantalla">' + cab + '<main class="paneles">' + agenda + compra + tareas + '</main>' + navMarco('inicio') + '</div>';
+    return '<div class="pantalla">' + cab + barraAvisos() + '<main class="paneles">' + agenda + compra + tareas + '</main>' + navMarco('inicio') + '</div>';
   }
 
   function vInicioMovil() {
@@ -617,7 +633,7 @@
     var h = '<header class="m-cab"><div><div class="sub">' + mayus(DIAS[n.getDay()]) + '</div><h1>' + n.getDate() + ' de ' + MESES[n.getMonth()] + '</h1></div>' +
       '<div class="m-cab-d">' + (w ? '<span class="m-tiempo">' + iconoTiempo(w.icono, 26) + '<b>' + w.temp + '°</b>' + esc(cfg('Ciudad', 'Atarfe')) + '</span>' : '') +
       '<button type="button" class="solo-icono" data-ir="ajustes" aria-label="Ajustes">' + I.rueda + '</button></div></header>';
-    h += '<section class="tarjeta">' + bloqueDia(hoy(), 'Nada apuntado') + bloqueDia(sumar(hoy(), 1), 'Nada apuntado') + '</section>';
+    h += barraAvisos() + '<section class="tarjeta">' + bloqueDia(hoy(), 'Nada apuntado') + bloqueDia(sumar(hoy(), 1), 'Nada apuntado') + '</section>';
 
     var pend = compraPendiente();
     h += '<button type="button" class="tarjeta enlace" data-ir="compra"><span class="t-col"><b>Compra · ' + pend.length + '</b><span class="sub corta">' +
@@ -648,21 +664,62 @@
       '<input id="nuevo-producto" type="text" placeholder="Añadir producto…" autocomplete="off">' +
       '<label class="oculto" for="nueva-cat">Categoría</label><select id="nueva-cat">';
     CATEGORIAS.forEach(function (c) { h += '<option' + (c === 'Otros' ? ' selected' : '') + '>' + esc(c) + '</option>'; });
-    return h + '</select><button type="button" class="principal" data-accion="anadir-compra">' + I.mas + '<span>Añadir</span></button></div>';
+    h += '</select><button type="button" class="principal" data-accion="anadir-compra">' + I.mas + '<span>Añadir</span></button></div><div id="sugerencias" class="sugerencias"></div>';
+    var hab = habituales();
+    if (hab.length) {
+      h += '<div class="habituales"><span class="hab-tit">Habituales</span>';
+      hab.forEach(function (x) { h += '<button type="button" class="hab" data-accion="habitual" data-p="' + esc(x.p) + '" data-c="' + esc(x.c) + '">+ ' + esc(x.p) + '</button>'; });
+      h += '</div>';
+    }
+    return h;
   }
+
+  function habituales() {
+    var pend = {};
+    compraPendiente().forEach(function (f) { pend[norm(f.Producto)] = true; });
+    return ((E.datos && E.datos.productos) || []).filter(function (x) { return x.n >= 3 && !pend[norm(x.p)]; }).slice(0, 8);
+  }
+
+  function infoProducto(p) {
+    var k = norm(p), r = null;
+    ((E.datos && E.datos.productos) || []).forEach(function (x) { if (!r && norm(x.p) === k) r = x; });
+    return r;
+  }
+
+  function diaCierre(f) { return f._cierre ? dia(new Date(f._cierre)) : fecha(f['Comprado el'] || f['Hecha el']); }
 
   function vCompra() {
     var pend = compraPendiente().length;
     var der = '<button type="button" class="sec' + (E.verComprados ? ' activo' : '') + '" data-accion="ver-comprados">' + (E.verComprados ? 'Ocultar comprados' : 'Ver comprados') + '</button>';
     var h = barra('Compra', pend + ' por comprar · por pasillos', der) + formCompra() + '<div class="rejilla">';
-    var g = gruposCompra(compraVisible());
+    var g = gruposCompra(E.verComprados ? compraPendiente() : compraVisible());
     if (!g.length) h += '<div class="nada grande">No falta nada. Añade lo que se acabe aquí arriba o díselo a Claude con «casa compra …».</div>';
     g.forEach(function (x) {
       h += '<section class="bloque"><h2>' + esc(x.nombre) + '</h2>';
       x.items.forEach(function (f) { h += itemCompra(f); });
       h += '</section>';
     });
-    return envolver(h + '</div>', 'compra');
+    h += '</div>';
+    if (E.verComprados) {
+      var comp = filas('compra').filter(function (f) { return f.Estado === 'Comprado'; });
+      comp.sort(function (a, b) { return (b._cierre || 0) - (a._cierre || 0); });
+      var grupos = {}, orden = [];
+      comp.forEach(function (f) {
+        var d = diaCierre(f), n = d ? entre(d, hoy()) : 9;
+        var et = n === 0 ? 'Comprado hoy' : (n === 1 ? 'Ayer' : (d ? 'El ' + DIAS[d.getDay()] + ' ' + d.getDate() : 'Antes'));
+        if (!grupos[et]) { grupos[et] = []; orden.push(et); }
+        grupos[et].push(f);
+      });
+      h += '<div class="comprados"><div class="tit-sec">Comprado en los últimos 3 días · toca uno para volver a la lista</div><div class="rejilla">';
+      if (!orden.length) h += '<div class="nada">Nada comprado estos días</div>';
+      orden.forEach(function (et) {
+        h += '<section class="bloque"><h2>' + esc(et) + '</h2>';
+        grupos[et].forEach(function (f) { h += itemCompra(f); });
+        h += '</section>';
+      });
+      h += '</div></div>';
+    }
+    return envolver(h, 'compra');
   }
 
   function vTareas() {
@@ -691,10 +748,10 @@
     var t = turnoDe(d), a = abuelosDe(d), ev = eventosDe(d), marco = modo() === 'marco';
     var esHoy = mismoDia(d, hoy()), pasado = entre(hoy(), d) < 0, finde = d.getDay() === 0 || d.getDay() === 6;
     var etiqueta = esHoy ? 'Hoy' : (marco ? (d.getDate() === 1 ? MESES[d.getMonth()] : '') : DIAS[d.getDay()] + ' · ' + MESES[d.getMonth()]);
-    var h = '<div class="celda' + (finde ? ' finde' : '') + (esHoy ? ' hoy' : '') + (pasado ? ' pasado' : '') + '"><div class="celda-num"><b>' + d.getDate() + '</b><span>' + esc(etiqueta) + '</span>' +
+    var h = '<div class="celda' + (finde ? ' finde' : '') + (esHoy ? ' hoy' : '') + (pasado ? ' pasado' : '') + '" data-accion="dia" data-fecha="' + textoFecha(d) + '"><div class="celda-num"><b>' + d.getDate() + '</b><span>' + esc(etiqueta) + '</span>' +
       (a.vienen ? '<span class="vienen-c" style="background:' + esc(color(a.vienen)) + '">' + esc(a.vienen.replace('Abuelos ', '')) + '</span>' : '') + '</div>';
     if (t) {
-      h += '<div class="turno-c"><span>Rocío · ' + esc(t) + '</span><span class="mtn">';
+      h += '<div class="turno-c"><span>Rocío · ' + esc(t) + '</span><span class="mtn' + (t === 'Retén' ? ' reten' : '') + '">';
       ['M', 'T', 'N'].forEach(function (l, k) { h += '<i class="' + (TURNOS[t][k] ? 'on' : '') + '">' + l + '</i>'; });
       h += '</span></div>';
     }
@@ -704,8 +761,8 @@
         '<span class="ev-c-t">' + esc(e.titulo) + (marco ? '' : '<span class="ev-lugar"> · ' + esc(e.quien) + (e.lugar ? ' · ' + esc(e.lugar) : '') + '</span>') + '</span></div>';
     });
     if (ev.length > max) h += '<div class="mas">+' + (ev.length - max) + ' más</div>';
-    if (a.duerme) h += '<div class="duerme"><span>' + I.lunaP + 'Duerme</span><b>' + esc(a.duerme) + '</b></div>';
-    else if (!pasado && faltaAbuela(d)) h += '<div class="falta">' + I.lunaP + '¿Quién duerme?</div>';
+    if (a.duerme) h += '<button type="button" class="duerme" data-accion="duerme" data-fecha="' + textoFecha(d) + '"><span>' + I.lunaP + 'Duerme</span><b>' + esc(a.duerme) + '</b></button>';
+    else if (!pasado && faltaAbuela(d)) h += '<button type="button" class="falta" data-accion="duerme" data-fecha="' + textoFecha(d) + '">' + I.lunaP + '¿Quién duerme?</button>';
     return h + '</div>';
   }
 
@@ -836,16 +893,143 @@
     QUIENES.forEach(function (x) {
       h += '<button type="button" class="opcion' + (q === x ? ' activo' : '') + '" data-accion="quien" data-valor="' + esc(x) + '">' + (x === 'Pantalla' ? 'El marco de la cocina' : esc(x)) + '</button>';
     });
+    var tema = leer('dc_tema') || 'auto';
     h += '</div><p class="sub">Lo que añadas o taches desde aquí se apunta a nombre de ' + esc(q === 'Pantalla' ? 'la pantalla' : q) + '.</p>' +
+      '<div class="lbl">Aspecto</div><div class="quienes">' +
+      [['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(function (x) {
+        return '<button type="button" class="opcion' + (tema === x[0] ? ' activo' : '') + '" data-accion="tema" data-valor="' + x[0] + '">' + x[1] + '</button>';
+      }).join('') + '</div><p class="sub">Automático sigue el modo claro u oscuro del aparato.</p>' +
       '<div class="botones"><button type="button" class="sec" data-accion="recargar">Recargar datos</button>' +
       '<button type="button" class="sec" data-accion="olvidar">Olvidar la clave en este aparato</button></div>' +
       '<p class="sub">Dashboard Casa · versión ' + VERSION + ' · ' + estadoSync() + '</p></div>';
     return envolver(h, 'inicio');
   }
 
+  // ---------- Mejoras v8: día, quién duerme, avisos, añadir sin repetir ----------
+
+  function anadirProducto(nombre, cat) {
+    var pr = mayus(limpiar(nombre));
+    if (!pr) return;
+    var k = norm(pr), ya = null, comprado = null;
+    filas('compra').forEach(function (f) {
+      if (norm(f.Producto) !== k) return;
+      if (f.Estado === 'Pendiente') ya = f;
+      else if (f.Estado === 'Comprado' && f.fila) comprado = f;
+    });
+    if (ya) { aviso(pr + ' ya está en la lista'); return; }
+    if (comprado) { cambiarEstado('Compra', comprado, 'Pendiente'); aviso(pr + ' vuelve a la lista'); return; }
+    nuevaFila('Compra', { 'Producto': pr, 'Categoría': cat || 'Otros', 'Estado': 'Pendiente' },
+      { Producto: pr, 'Categoría': cat || 'Otros', Estado: 'Pendiente' }, pr + ' añadido a la compra');
+  }
+
+  // Turno, abuelos o quién duerme de un día (pestañas Turnos y Abuelos), con cambio inmediato en pantalla.
+  function escribirDia(hoja, fechaTxt, valores, textoOk) {
+    if (!puenteNuevo()) { aviso('Para cambiar esto desde aquí hay que actualizar el puente'); return; }
+    var lista = E.datos[hoja.toLowerCase()] || (E.datos[hoja.toLowerCase()] = []), fila = null;
+    lista.forEach(function (f) { if (f.Fecha === fechaTxt && f.Estado !== 'Cancelado') fila = f; });
+    var antes = null, k;
+    if (fila) { antes = {}; for (k in valores) antes[k] = fila[k]; }
+    else { fila = { Fecha: fechaTxt, Estado: 'Activo', fila: null, temporal: true }; lista.push(fila); }
+    for (k in valores) fila[k] = valores[k];
+    E.enVuelo++;
+    pintar();
+    llamar({ tipo: 'dia', hoja: hoja, fecha: fechaTxt, valores: valores }, function () {
+      E.enVuelo--;
+      aviso(textoOk);
+      cargar();
+    }, function (err) {
+      E.enVuelo--;
+      if (antes) { for (k in antes) fila[k] = antes[k]; }
+      else { var i = lista.indexOf(fila); if (i >= 0) lista.splice(i, 1); }
+      aviso('No se ha guardado: ' + err);
+      pintar();
+    });
+  }
+
+  function avisos() {
+    var r = [], h = hoy(), m = sumar(h, 1), tm = turnoDe(m), am = abuelosDe(m), w = E.tiempo && E.tiempo.daily;
+    if (new Date().getHours() >= 12 && faltaAbuela(h)) r.push({ t: 'Esta noche falta abuela para dormir', fecha: textoFecha(h), duerme: true });
+    if (tm) r.push({ t: 'Mañana Rocío tiene turno ' + TURNO_LARGO[tm], turno: tm });
+    if (faltaAbuela(m)) r.push({ t: 'Mañana por la noche falta abuela', fecha: textoFecha(m), duerme: true });
+    if (am.vienen) r.push({ t: 'Mañana vienen ' + am.vienen, color: color(am.vienen) });
+    if (w && w.precipitation_probability_max && w.precipitation_probability_max[1] >= 60) r.push({ t: 'Mañana lluvia (' + w.precipitation_probability_max[1] + ' %)', lluvia: true });
+    return r;
+  }
+
+  function barraAvisos() {
+    var l = avisos();
+    if (!l.length) return '';
+    var h = '<div class="avisos">';
+    l.forEach(function (x) {
+      var ico = x.duerme ? I.lunaP : (x.lluvia ? svg(ICONOS_TIEMPO.lluvia, 18) : (x.color ? '<i class="punto" style="background:' + esc(x.color) + '"></i>' : '<i class="punto" style="background:' + (x.turno === 'Retén' ? '#E91E63' : esc(color('Rocío'))) + '"></i>'));
+      if (x.duerme) h += '<button type="button" class="av av-falta" data-accion="duerme" data-fecha="' + x.fecha + '">' + ico + esc(x.t) + '</button>';
+      else h += '<span class="av">' + ico + esc(x.t) + '</span>';
+    });
+    return h + '</div>';
+  }
+
+  function vModal() {
+    var d = fecha(E.modal.fecha), a = d ? abuelosDe(d) : { duerme: '' };
+    var h = '<div class="modal-fondo" data-accion="cerrar-modal"><div class="modal" data-accion="nada" role="dialog" aria-label="Quién duerme">' +
+      '<h2>¿Quién duerme la noche del ' + (d ? DIAS[d.getDay()] + ' ' + d.getDate() : '') + '?</h2><div class="quienes">';
+    [['Abuela Rosa', 'Abuela Rosa'], ['Abuela Encarni', 'Abuela Encarni'], ['', 'Nadie']].forEach(function (x) {
+      h += '<button type="button" class="opcion' + (a.duerme === x[0] ? ' activo' : '') + '" data-accion="poner-duerme" data-valor="' + esc(x[0]) + '">' + esc(x[1]) + '</button>';
+    });
+    return h + '</div><button type="button" class="sec" data-accion="cerrar-modal">Cancelar</button></div></div>';
+  }
+
+  function selector(titulo, accionNombre, opciones, actual, nota) {
+    var h = '<div class="selector"><h3>' + esc(titulo) + '</h3><div class="quienes">';
+    opciones.forEach(function (x) {
+      h += '<button type="button" class="opcion' + ((actual || '') === x[0] ? ' activo' : '') + (x[2] ? ' ' + x[2] : '') + '" data-accion="' + accionNombre + '" data-valor="' + esc(x[0]) + '">' + esc(x[1]) + '</button>';
+    });
+    return h + '</div>' + (nota ? '<p class="nota">' + nota + '</p>' : '') + '</div>';
+  }
+
+  function vDia() {
+    var d = fecha(E.diaSel) || hoy();
+    E.diaSel = textoFecha(d);
+    var t = turnoDe(d), a = abuelosDe(d), ev = eventosDe(d), n = entre(hoy(), d);
+    var rel = n === 0 ? 'Hoy' : (n === 1 ? 'Mañana' : (n === -1 ? 'Ayer' : ''));
+    var h = barra(mayus(DIAS[d.getDay()]) + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()], rel, '', 'calendario', 'Calendario') + '<div class="dia-vista">';
+    h += '<section class="panel dia-ev"><div class="panel-cab"><h2>Eventos</h2></div><div class="lista">';
+    if (ev.length) ev.forEach(function (e) { h += filaEvento(e); });
+    else h += '<div class="nada">Nada apuntado</div>';
+    h += '</div><div class="form form-ev"><label class="oculto" for="ev-hora">Hora</label><input id="ev-hora" type="text" inputmode="numeric" placeholder="17:30" autocomplete="off">' +
+      '<label class="oculto" for="ev-titulo">Qué</label><input id="ev-titulo" type="text" placeholder="Añadir evento…" autocomplete="off">' +
+      '<label class="oculto" for="ev-quien">Quién</label><select id="ev-quien">';
+    PERSONAS.forEach(function (p) { h += '<option' + (p === 'Todos' ? ' selected' : '') + '>' + esc(p) + '</option>'; });
+    h += '</select><button type="button" class="principal" data-accion="anadir-evento">' + I.mas + '<span>Añadir</span></button></div></section>';
+    h += '<section class="panel dia-sel">';
+    if (!puenteNuevo()) h += '<p class="nota">Para cambiar turnos y abuelos desde aquí hay que actualizar el puente.</p>';
+    h += selector('Turno de Rocío', 'dia-turno', [['', 'Sin turno'], ['Mañana', 'Mañana'], ['Doblete', 'Doblete'], ['Guardia', 'Guardia'], ['Retén', 'Retén', 'op-reten']], t);
+    h += selector('Abuelos', 'dia-vienen', [['', 'Nadie'], ['Abuelos Lirio', 'Lirio', 'op-lirio'], ['Abuelos Cerezo', 'Cerezo', 'op-cerezo']], a.vienen);
+    h += selector('Duerme en casa esa noche', 'dia-duerme', [['', 'Nadie'], ['Abuela Rosa', 'Abuela Rosa'], ['Abuela Encarni', 'Abuela Encarni']], a.duerme,
+      faltaAbuela(d) ? 'Esa noche hace falta abuela por la guardia de Rocío.' : '');
+    return envolver(h + '</section></div>', 'calendario');
+  }
+
+  function sugerir(campo) {
+    var s = $('sugerencias');
+    if (!s) return;
+    var v = norm(campo.value);
+    var info = infoProducto(v), sel = $('nueva-cat');
+    if (sel && !E.catTocada) sel.value = info ? info.c : adivinarCategoria(v);
+    if (v.length < 2) { s.innerHTML = ''; return; }
+    var pend = {};
+    compraPendiente().forEach(function (f) { pend[norm(f.Producto)] = true; });
+    var l = ((E.datos && E.datos.productos) || []).filter(function (x) {
+      var k = norm(x.p);
+      return !pend[k] && (k.indexOf(v) === 0 || k.indexOf(' ' + v) >= 0);
+    }).slice(0, 5);
+    s.innerHTML = l.map(function (x) {
+      return '<button type="button" class="hab" data-accion="sugerencia" data-p="' + esc(x.p) + '" data-c="' + esc(x.c) + '">+ ' + esc(x.p) + '</button>';
+    }).join('');
+  }
+
   var VISTAS = {
     inicio: vInicio, compra: vCompra, tareas: vTareas, calendario: vCalendario, agenda: vCalendario, abuelos: vCalendario,
-    recetas: vRecetas, cocina: vCocina, fotos: vFotos, noche: vNoche, ajustes: vAjustes
+    recetas: vRecetas, cocina: vCocina, fotos: vFotos, noche: vNoche, ajustes: vAjustes, dia: vDia
   };
 
   // ---------- Pintar ----------
@@ -860,7 +1044,10 @@
     if (act && /^(INPUT|SELECT|TEXTAREA)$/.test(act.tagName) && act.id !== 'alta-clave') { E.pendiente = true; return; }
     E.pendiente = false;
     var app = $('app');
-    document.body.className = 'modo-' + modo() + ' vista-' + E.vista;
+    var oscuro = esOscuro();
+    document.body.className = 'modo-' + modo() + ' vista-' + E.vista + (oscuro ? ' oscuro' : '');
+    var meta = document.querySelector ? document.querySelector('meta[name=theme-color]') : null;
+    if (meta) meta.setAttribute('content', oscuro ? '#141311' : '#F4F2ED');
     if (!leer('dc_clave')) {
       if (!$('alta-clave')) app.innerHTML = vAlta();
       return;
@@ -870,7 +1057,8 @@
       return;
     }
     E.diaPintado = claveDia(hoy());
-    app.innerHTML = (VISTAS[E.vista] || vInicio)();
+    app.innerHTML = (VISTAS[E.vista] || vInicio)() + (E.modal && E.vista !== 'fotos' && E.vista !== 'noche' ? vModal() : '');
+    if (E.enfocar && $('nuevo-producto')) { E.enfocar = false; try { $('nuevo-producto').focus(); } catch (e) { } }
   }
 
   function actualizarHoras() {
@@ -878,19 +1066,21 @@
     for (var i = 0; i < l.length; i++) l[i].innerHTML = t;
   }
 
-  function aviso(txt) {
+  function aviso(txt, deshacer) {
     var a = $('aviso');
     if (!a) return;
-    a.innerHTML = esc(txt);
-    a.className = 'aviso visible';
+    E.deshacer = deshacer || null;
+    a.innerHTML = '<span>' + esc(txt) + '</span>' + (deshacer ? '<button type="button" class="aviso-b" data-accion="deshacer">Deshacer</button>' : '');
+    a.className = 'aviso visible' + (deshacer ? ' con-boton' : '');
     clearTimeout(aviso.t);
-    aviso.t = setTimeout(function () { a.className = 'aviso'; }, 3500);
+    aviso.t = setTimeout(function () { a.className = 'aviso'; E.deshacer = null; }, deshacer ? 6000 : 3500);
   }
 
   function ir(v) {
     if (v === 'fotos') { E.fotoCambio = ahoraMs(); if (!E.fotoActual) siguienteFoto(); }
     if (v !== 'noche') E.nocheManual = false;
-    if ((v === 'calendario' || v === 'agenda' || v === 'abuelos') && E.vista !== 'calendario') E.semana = 0;
+    if ((v === 'calendario' || v === 'agenda' || v === 'abuelos') && E.vista !== 'calendario' && E.vista !== 'dia') E.semana = 0;
+    E.modal = null;
     if (v === 'agenda' || v === 'abuelos') v = 'calendario';
     E.vista = v;
     try { window.scrollTo(0, 0); } catch (e) { }
@@ -909,19 +1099,69 @@
     var fila = el.getAttribute('data-fila');
     if (a === 'compra') {
       var c = buscarFila('compra', fila);
-      if (c) cambiarEstado('Compra', c, c.Estado === 'Comprado' ? 'Pendiente' : 'Comprado');
+      if (!c) return;
+      if (c.Estado === 'Comprado') cambiarEstado('Compra', c, 'Pendiente');
+      else {
+        cambiarEstado('Compra', c, 'Comprado');
+        aviso(c.Producto + ' tachado', function () { cambiarEstado('Compra', c, 'Pendiente'); });
+      }
     } else if (a === 'tarea') {
       var t = buscarFila('tareas', fila);
-      if (t) cambiarEstado('Tareas', t, t.Estado === 'Hecha' ? 'Pendiente' : 'Hecha');
+      if (!t) return;
+      if (t.Estado === 'Hecha') cambiarEstado('Tareas', t, 'Pendiente');
+      else {
+        cambiarEstado('Tareas', t, 'Hecha');
+        aviso('Tarea hecha', function () { cambiarEstado('Tareas', t, 'Pendiente'); });
+      }
+    } else if (a === 'deshacer') {
+      var fn = E.deshacer;
+      E.deshacer = null;
+      $('aviso').className = 'aviso';
+      if (fn) fn();
     } else if (a === 'anadir-compra') {
       var inp = $('nuevo-producto'), sel = $('nueva-cat'), p = limpiar(inp && inp.value);
       if (!p) { if (inp) inp.focus(); return; }
-      var cat = sel ? sel.value : 'Otros';
+      var info = infoProducto(p), cat = (info && !E.catTocada) ? info.c : (sel ? sel.value : 'Otros');
       inp.value = '';
       inp.blur();
       E.catTocada = false;
-      nuevaFila('Compra', { 'Producto': mayus(p), 'Categoría': cat, 'Estado': 'Pendiente' },
-        { Producto: mayus(p), 'Categoría': cat, Estado: 'Pendiente' }, mayus(p) + ' añadido a la compra');
+      if ($('sugerencias')) $('sugerencias').innerHTML = '';
+      anadirProducto(info ? info.p : p, cat);
+    } else if (a === 'habitual' || a === 'sugerencia') {
+      var campo = $('nuevo-producto');
+      if (campo) { campo.value = ''; campo.blur(); }
+      if ($('sugerencias')) $('sugerencias').innerHTML = '';
+      anadirProducto(el.getAttribute('data-p'), el.getAttribute('data-c') || 'Otros');
+    } else if (a === 'duerme') {
+      if (!puenteNuevo()) { aviso('Para apuntarlo desde aquí hay que actualizar el puente'); return; }
+      E.modal = { fecha: el.getAttribute('data-fecha') }; pintar();
+    } else if (a === 'poner-duerme') {
+      var fd = E.modal && E.modal.fecha, v = el.getAttribute('data-valor');
+      E.modal = null;
+      if (fd) escribirDia('Abuelos', fd, { 'Duerme': v }, v ? v + ' duerme esa noche' : 'Quitado');
+      else pintar();
+    } else if (a === 'cerrar-modal') {
+      E.modal = null; pintar();
+    } else if (a === 'nada') {
+      return;
+    } else if (a === 'dia') {
+      E.diaSel = el.getAttribute('data-fecha'); ir('dia');
+    } else if (a === 'dia-turno' || a === 'dia-vienen' || a === 'dia-duerme') {
+      var val = el.getAttribute('data-valor');
+      if (a === 'dia-turno') escribirDia('Turnos', E.diaSel, { 'Turno': val }, val ? 'Turno: ' + val : 'Turno quitado');
+      else if (a === 'dia-vienen') escribirDia('Abuelos', E.diaSel, { 'Vienen': val }, val ? 'Vienen ' + val : 'Sin abuelos ese día');
+      else escribirDia('Abuelos', E.diaSel, { 'Duerme': val }, val ? val + ' duerme esa noche' : 'Nadie duerme');
+    } else if (a === 'anadir-evento') {
+      var tit = limpiar($('ev-titulo').value), hora = limpiar($('ev-hora').value), quien2 = $('ev-quien').value;
+      if (!tit) { $('ev-titulo').focus(); return; }
+      if (hora && !/^\d{1,2}:\d{2}$/.test(hora)) { aviso('Escribe la hora como 17:30, o déjala vacía'); return; }
+      if (hora.length === 4) hora = '0' + hora;
+      $('ev-titulo').blur(); $('ev-hora').blur();
+      var vals = { 'Fecha': E.diaSel, 'Hora inicio': hora, 'Título': mayus(tit), 'Quién': quien2, 'Repetir': 'No', 'Estado': 'Activo' };
+      var temp = {}; for (var kk in vals) temp[kk] = vals[kk];
+      nuevaFila('Calendario', vals, temp, 'Evento añadido');
+    } else if (a === 'tema') {
+      guardar('dc_tema', el.getAttribute('data-valor')); pintar();
     } else if (a === 'anadir-tarea') {
       var it = $('nueva-tarea'), tx = limpiar(it && it.value);
       if (!tx) { if (it) it.focus(); return; }
@@ -1056,17 +1296,24 @@
       if (id === 'nuevo-producto') accion('anadir-compra', ev.target);
       else if (id === 'nueva-tarea') accion('anadir-tarea', ev.target);
       else if (id === 'alta-clave') accion('guardar-alta', ev.target);
+      else if (id === 'ev-titulo' || id === 'ev-hora') accion('anadir-evento', ev.target);
     }, false);
     document.addEventListener('input', function (ev) {
-      if (ev.target && ev.target.id === 'nuevo-producto' && !E.catTocada) {
-        var s = $('nueva-cat');
-        if (s) s.value = adivinarCategoria(ev.target.value);
-      }
+      if (ev.target && ev.target.id === 'nuevo-producto') sugerir(ev.target);
     }, false);
     document.addEventListener('change', function (ev) {
       if (ev.target && ev.target.id === 'nueva-cat') E.catTocada = true;
     }, false);
-    document.addEventListener('focusout', function () { setTimeout(function () { if (E.pendiente) pintar(); }, 50); }, false);
+    document.addEventListener('focusout', function () { setTimeout(function () { if (E.pendiente) pintar(); }, 400); }, false);
+    try {
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq && mq.addListener) mq.addListener(function () { pintar(); });
+    } catch (e) { }
+    // Atajos del icono de la app: ?ir=compra&anadir=1
+    var q = String(window.location.search || '');
+    var mIr = /[?&]ir=([a-z]+)/.exec(q);
+    if (mIr && VISTAS[mIr[1]]) E.vista = mIr[1];
+    if (/[?&]anadir=1/.test(q)) E.enfocar = true;
     document.addEventListener('visibilitychange', function () { if (!document.hidden) cargar(); }, false);
     var ancho = modo();
     window.addEventListener('resize', function () { if (modo() !== ancho) { ancho = modo(); pintar(); } }, false);
