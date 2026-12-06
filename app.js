@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '5'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '6'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -246,15 +246,19 @@
       E.datos = r;
       E.error = null;
       E.ultimaCarga = new Date();
+      try { window.localStorage.setItem('dc_datos', JSON.stringify(r)); window.localStorage.setItem('dc_datos_hora', String(ahoraMs())); } catch (e) { }
       prepararFotos();
       if (primera) cargarTiempo();
       pintar();
     }, function (err) {
       E.cargando = false;
       E.error = err;
+      clearTimeout(cargar.reintento);
+      cargar.reintento = setTimeout(cargar, 15000); // sin conexión: reintenta pronto
       if (err === 'Clave incorrecta') {
         guardar('dc_clave', null);
         E.datos = null;
+        try { window.localStorage.removeItem('dc_datos'); } catch (e) { }
         aviso('La clave no es correcta. Escríbela otra vez.');
       }
       pintar();
@@ -529,7 +533,7 @@
   }
 
   function estadoSync() {
-    if (E.error) return '<span class="sync mal"><i></i>Sin conexión · reintentando</span>';
+    if (E.error) return '<span class="sync mal"><i></i>Sin conexión · datos de las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + ' · reintentando</span>';
     if (E.enVuelo) return '<span class="sync"><i class="amarillo"></i>Guardando…</span>';
     return '<span class="sync"><i></i>Hoja sincronizada a las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + '</span>';
   }
@@ -957,7 +961,9 @@
       pintar();
       cargar();
     } else if (a === 'olvidar') {
-      guardar('dc_clave', null); E.datos = null; E.vista = 'inicio'; pintar();
+      guardar('dc_clave', null); E.datos = null; E.vista = 'inicio';
+      try { window.localStorage.removeItem('dc_datos'); } catch (e) { }
+      pintar();
     } else if (a === 'recargar') {
       E.error = null; cargar(); aviso('Recargando…');
     }
@@ -1035,6 +1041,11 @@
 
   function iniciar() {
     leerHash();
+    // Arranca con los últimos datos guardados en este aparato, por si aún no hay conexión.
+    try {
+      var guardados = window.localStorage.getItem('dc_datos'), hora = +window.localStorage.getItem('dc_datos_hora');
+      if (guardados && leer('dc_clave')) { E.datos = JSON.parse(guardados); E.ultimaCarga = hora ? new Date(hora) : null; prepararFotos(); }
+    } catch (e) { }
     document.addEventListener('click', alPulsar, false);
     document.addEventListener('touchstart', function () { E.ultimoToque = ahoraMs(); }, false);
     document.addEventListener('keydown', function (ev) {
