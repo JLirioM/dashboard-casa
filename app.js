@@ -385,9 +385,15 @@
     E.fotoIdx = (E.fotoIdx + 1) % E.fotoOrden.length;
     var id = E.fotoOrden[E.fotoIdx];
     pedirFoto(id, function (url) {
-      E.fotoActual = url;
-      var el = $('foto');
-      if (el) el.style.backgroundImage = 'url("' + url + '")';
+      // Mide la foto antes de enseñarla: las verticales llevan la hora y el tiempo a los lados.
+      var im = new Image();
+      im.onload = function () {
+        E.fotoProp = im.naturalHeight ? im.naturalWidth / im.naturalHeight : 1.5;
+        E.fotoActual = url;
+        if (E.vista === 'fotos') pintar();
+      };
+      im.onerror = function () { E.fotoProp = 1.5; E.fotoActual = url; if (E.vista === 'fotos') pintar(); };
+      im.src = url;
       var sig = E.fotoOrden[(E.fotoIdx + 1) % E.fotoOrden.length];
       if (sig !== id) pedirFoto(sig, function () { });
     });
@@ -762,6 +768,21 @@
   function vFotos() {
     var n = new Date(), w = infoTiempo(), ev = eventosDe(hoy()).filter(function (e) { return !e.hora || minutos(e.hora) >= n.getHours() * 60 + n.getMinutes(); });
     var sig = ev.length ? ev[0] : null;
+    var W = window.innerWidth || 1280, H = window.innerHeight || 800, lado = 0;
+    if (E.fotoActual && E.fotoProp && E.fotoProp < 1 && W > H) {
+      lado = Math.floor((W - Math.round(H * E.fotoProp)) / 2);
+      if (lado < 240) lado = 0;
+    }
+    if (lado) {
+      var tam = Math.min(110, Math.floor((lado - 56) / 2.9));
+      var izq = '<span class="lado izq" style="width:' + lado + 'px"><span class="reloj js-hora" style="font-size:' + tam + 'px">' + horaTexto() + '</span>' +
+        '<b>' + mayus(DIAS[n.getDay()]) + '</b><span class="l">' + n.getDate() + ' de ' + MESES[n.getMonth()] + '</span>' +
+        (sig ? '<span class="l ev-f"><i class="punto" style="background:' + esc(color(sig.quien)) + '"></i>' + esc((sig.hora ? sig.hora + ' · ' : '') + sig.titulo) + '</span>' : '') + '</span>';
+      var der = '<span class="lado der" style="width:' + lado + 'px">' + (w ? '<span class="lado-ico">' + iconoTiempo(w.icono, 72) + '</span><b class="t-temp">' + w.temp + '°</b>' +
+        '<span class="l">' + esc(w.texto) + '</span><span class="l">' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.max + '° / ' + w.min + '°</span>' : '') + '</span>';
+      return '<button type="button" class="fotos vertical" data-ir="inicio" aria-label="Volver al inicio"><span id="foto" class="foto" style="left:' + lado + 'px;right:' + lado +
+        'px;background-image:url(&quot;' + E.fotoActual + '&quot;)"></span>' + izq + der + '</button>';
+    }
     var fondo = E.fotoActual ? ' style="background-image:url(&quot;' + E.fotoActual + '&quot;)"' : '';
     return '<button type="button" class="fotos" data-ir="inicio" aria-label="Volver al inicio"><span id="foto" class="foto"' + fondo + '></span>' +
       (E.fotoActual ? '' : '<span class="foto-vacia">' + I.foto + (E.fotoOrden.length ? 'Cargando foto…' : 'La carpeta de fotos está vacía') + '</span>') +

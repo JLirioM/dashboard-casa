@@ -200,7 +200,7 @@ button[disabled] { opacity: .4; cursor: default; }
 .grande .ico { margin: 0 6px; }
 
 /* Salvapantallas de fotos */
-.fotos { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #2B2A27; color: #fff; display: block; width: 100%; overflow: hidden; }
+.fotos { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #141311; color: #fff; display: block; width: 100%; overflow: hidden; }
 .foto { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-size: contain; background-position: center; background-repeat: no-repeat; }
 .foto-vacia { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: #BDB7AC; font-size: 22px; }
 .foto-vacia .ico { display: block; margin: 0 auto 12px; width: 64px; height: 64px; }
@@ -214,6 +214,18 @@ button[disabled] { opacity: .4; cursor: default; }
 .fp-der { color: #FFC46B; }
 .fp-der .ico { margin-right: 12px; }
 .fp-der .t-temp { color: #fff; font-size: 48px; margin: 0; }
+
+/* Foto vertical: hora a la izquierda, tiempo a la derecha */
+.lado { position: absolute; top: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; padding: 0 28px; color: #fff; }
+.lado.izq { left: 0; -webkit-align-items: flex-start; align-items: flex-start; }
+.lado.der { right: 0; -webkit-align-items: flex-end; align-items: flex-end; text-align: right; }
+.lado .reloj { letter-spacing: -3px; line-height: 1; margin: 0; color: #fff; }
+.lado b { font-size: 30px; font-weight: 600; margin-top: 16px; }
+.lado .l { font-size: 22px; color: #E8E4DC; margin-top: 6px; }
+.lado .ev-f { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-top: 22px; font-size: 20px; }
+.lado .ev-f .punto { margin-right: 10px; }
+.lado-ico { color: #FFC46B; }
+.lado .t-temp { font-size: 80px; font-weight: 500; margin: 8px 0 0; }
 
 /* Modo noche */
 .noche { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; color: #9A6B45; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; padding: 56px 72px; width: 100%; }
