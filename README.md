@@ -23,3 +23,7 @@ La clave no se guarda nunca en este repositorio.
 
 Inicio (reloj, tiempo, próximos días, compra y tareas), Compra, Tareas, Agenda, Abuelos (quién viene, turnos de Rocío y quién duerme), Recetas en modo cocina, salvapantallas de fotos y modo noche.
 En una pantalla ancha (el marco) se ve la versión de marco; en un móvil, la versión con pestañas abajo.
+
+## Publicar cambios
+
+Cada vez que se cambie la web, sube a la vez el número de `VERSION` en `app.js`, el de `version.txt` y los `?v=` de `index.html`. Los aparatos miran `version.txt` cada 5 minutos (y al volver a abrir la app) y se recargan solos.

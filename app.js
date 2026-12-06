@@ -6,6 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
+  var VERSION = '5'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -1017,6 +1018,21 @@
     }
   }
 
+  // Busca una versión nueva de la web y recarga la página (sin interrumpir si se está escribiendo o cocinando).
+  function buscarVersion() {
+    var x = new XMLHttpRequest();
+    x.open('GET', 'version.txt?t=' + ahoraMs(), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || x.status !== 200) return;
+      var v = limpiar(x.responseText);
+      if (!v || v === VERSION) return;
+      var act = document.activeElement;
+      if (E.vista === 'cocina' || (act && /^(INPUT|SELECT|TEXTAREA)$/.test(act.tagName))) return;
+      window.location.replace(window.location.pathname + '?v=' + encodeURIComponent(v));
+    };
+    x.send();
+  }
+
   function iniciar() {
     leerHash();
     document.addEventListener('click', alPulsar, false);
@@ -1047,6 +1063,8 @@
     cargar();
     setInterval(tick, 10000);
     setInterval(cargar, CADA_DATOS);
+    setInterval(buscarVersion, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) buscarVersion(); }, false);
     setInterval(function () { if (E.datos) cargarTiempo(); }, CADA_TIEMPO);
   }
 
