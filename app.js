@@ -430,6 +430,7 @@
     abuelos: svg('<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>'),
     izq: svg('<path d="M15 5l-7 7 7 7"/>'),
     der: svg('<path d="M9 5l7 7-7 7"/>', 18, 2.2),
+    derN: svg('<path d="M9 5l7 7-7 7"/>'),
     derG: svg('<path d="M9 5l7 7-7 7"/>', 26, 2.2),
     izqG: svg('<path d="M15 5l-7 7 7 7"/>', 26, 2.2),
     mas: svg('<path d="M12 5v14M5 12h14"/>', 22, 2.4),
@@ -538,7 +539,7 @@
 
   function navMarco(activa) {
     return '<nav class="nav-marco">' + boton('inicio', I.casa, 'Inicio', activa === 'inicio') + boton('recetas', I.libro, 'Recetas', activa === 'recetas' || activa === 'cocina') +
-      boton('abuelos', I.cal, 'Abuelos', activa === 'abuelos') + boton('fotos', I.foto, 'Fotos', false) + boton('noche', I.luna, 'Noche', false) +
+      boton('calendario', I.cal, 'Calendario', activa === 'calendario') + boton('fotos', I.foto, 'Fotos', false) + boton('noche', I.luna, 'Noche', false) +
       estadoSync() + '<button type="button" class="nav-b solo-icono" data-ir="ajustes" aria-label="Ajustes">' + I.rueda + '</button></nav>';
   }
 
@@ -547,7 +548,7 @@
       return '<button type="button" class="tab' + (activa === ir ? ' activo' : '') + '" data-ir="' + ir + '">' + icono + '<span>' + texto + '</span></button>';
     }
     return '<nav class="tabbar">' + t('inicio', I.casa, 'Inicio') + t('compra', I.carro, 'Compra') + t('tareas', I.tarea, 'Tareas') +
-      t('agenda', I.cal, 'Agenda') + t('abuelos', I.abuelos, 'Abuelos') + '</nav>';
+      t('calendario', I.cal, 'Calendario') + t('recetas', I.libro, 'Recetas') + '</nav>';
   }
 
   function barra(titulo, sub, derecha) {
@@ -581,7 +582,7 @@
     var cab = '<header class="cab"><div class="cab-reloj"><span class="reloj js-hora">' + horaTexto() + '</span><div><h1>' + mayus(DIAS[n.getDay()]) +
       '</h1><div class="sub">' + n.getDate() + ' de ' + MESES[n.getMonth()] + ' de ' + n.getFullYear() + '</div></div></div>' + bloqueTiempo(true) + '</header>';
 
-    var agenda = '<section class="panel p-agenda"><div class="panel-cab"><h2>Próximos días</h2><button type="button" class="ver" data-ir="agenda">Ver todo' + I.der + '</button></div>' +
+    var agenda = '<section class="panel p-agenda"><div class="panel-cab"><h2>Próximos días</h2><button type="button" class="ver" data-ir="calendario">Ver todo' + I.der + '</button></div>' +
       '<div class="leyenda">' + leyenda() + '</div><div class="dias">';
     for (var i = 0; i < 4; i++) agenda += bloqueDia(sumar(hoy(), i), i === 0 ? 'Nada apuntado' : '');
     agenda += '</div></section>';
@@ -622,7 +623,7 @@
       (tarde.length ? tarde.length + ' para hoy o vencidas · ' + esc(tarde[0].Tarea) : (tp.length ? esc(tp[0].Tarea) : 'Nada pendiente')) + '</span></span>' + I.der + '</button>';
 
     var finde = hoy().getDay() === 0 || hoy().getDay() === 6;
-    h += '<button type="button" class="tarjeta enlace columna" data-ir="abuelos"><span class="t-fila"><b>Abuelos ' + (finde ? 'la semana que viene' : 'esta semana') + '</b>' + I.der + '</span><span class="semana">';
+    h += '<button type="button" class="tarjeta enlace columna" data-ir="calendario"><span class="t-fila"><b>Abuelos ' + (finde ? 'la semana que viene' : 'esta semana') + '</b>' + I.der + '</span><span class="semana">';
     var l = lunesUtil();
     for (var i = 0; i < 5; i++) {
       var d = sumar(l, i), a = abuelosDe(d);
@@ -680,50 +681,60 @@
     return envolver(h + '</div>', 'tareas');
   }
 
-  function vAgenda() {
-    var h = barra('Agenda', 'Próximas dos semanas') + '<div class="leyenda suelta">' + leyenda() + '</div><div class="agenda">';
-    for (var i = 0; i < 14; i++) h += '<section class="tarjeta">' + bloqueDia(sumar(hoy(), i), 'Nada apuntado') + '</section>';
-    return envolver(h + '</div>', 'agenda');
-  }
-
-  function celdaAbuelos(d) {
-    var t = turnoDe(d), a = abuelosDe(d), esHoy = mismoDia(d, hoy()), finde = d.getDay() === 0 || d.getDay() === 6;
-    var h = '<div class="celda' + (finde ? ' finde' : '') + (esHoy ? ' hoy' : '') + '"><div class="celda-num"><b>' + d.getDate() + '</b>' +
-      '<span>' + (esHoy ? 'Hoy' : (modo() === 'movil' ? DIAS[d.getDay()] : '')) + '</span></div>';
+  function celdaCal(d) {
+    var t = turnoDe(d), a = abuelosDe(d), ev = eventosDe(d), marco = modo() === 'marco';
+    var esHoy = mismoDia(d, hoy()), pasado = entre(hoy(), d) < 0, finde = d.getDay() === 0 || d.getDay() === 6;
+    var etiqueta = esHoy ? 'Hoy' : (marco ? (d.getDate() === 1 ? MESES[d.getMonth()] : '') : DIAS[d.getDay()] + ' · ' + MESES[d.getMonth()]);
+    var h = '<div class="celda' + (finde ? ' finde' : '') + (esHoy ? ' hoy' : '') + (pasado ? ' pasado' : '') + '"><div class="celda-num"><b>' + d.getDate() + '</b><span>' + esc(etiqueta) + '</span>' +
+      (a.vienen ? '<span class="vienen-c" style="background:' + esc(color(a.vienen)) + '">' + esc(a.vienen.replace('Abuelos ', '')) + '</span>' : '') + '</div>';
     if (t) {
-      h += '<div class="turno"><span>Rocío · ' + esc(t) + '</span><span class="mtn">';
+      h += '<div class="turno-c"><span>Rocío · ' + esc(t) + '</span><span class="mtn">';
       ['M', 'T', 'N'].forEach(function (l, k) { h += '<i class="' + (TURNOS[t][k] ? 'on' : '') + '">' + l + '</i>'; });
       h += '</span></div>';
     }
-    if (a.vienen) h += '<div class="vienen" style="background:' + esc(color(a.vienen)) + '"><span>Abuelos</span><b>' + esc(a.vienen.replace('Abuelos ', '')) + '</b></div>';
+    var max = marco ? 3 : 99;
+    ev.slice(0, max).forEach(function (e) {
+      h += '<div class="ev-c"><i class="punto" style="background:' + esc(color(e.quien)) + '"></i>' + (e.hora ? '<span class="ev-c-h">' + esc(e.hora) + '</span>' : '') +
+        '<span class="ev-c-t">' + esc(e.titulo) + (marco ? '' : '<span class="ev-lugar"> · ' + esc(e.quien) + (e.lugar ? ' · ' + esc(e.lugar) : '') + '</span>') + '</span></div>';
+    });
+    if (ev.length > max) h += '<div class="mas">+' + (ev.length - max) + ' más</div>';
     if (a.duerme) h += '<div class="duerme"><span>' + I.lunaP + 'Duerme</span><b>' + esc(a.duerme) + '</b></div>';
-    else if (faltaAbuela(d)) h += '<div class="falta">' + I.lunaP + '¿Quién duerme?</div>';
+    else if (!pasado && faltaAbuela(d)) h += '<div class="falta">' + I.lunaP + '¿Quién duerme?</div>';
     return h + '</div>';
   }
 
-  function vAbuelos() {
-    var l = lunesUtil(), fin = sumar(l, 13);
-    var ley = '<div class="leyenda">' +
+  function vCalendario() {
+    var l = sumar(lunes(hoy()), 14 * (E.semana || 0)), fin = sumar(l, 13);
+    var sub = 'Del ' + DIAS[l.getDay()] + ' ' + l.getDate() + (l.getMonth() !== fin.getMonth() ? ' de ' + MESES[l.getMonth()] : '') +
+      ' al ' + DIAS[fin.getDay()] + ' ' + fin.getDate() + ' de ' + MESES[fin.getMonth()];
+    var botones = '<span class="pasar"><button type="button" class="sec" data-accion="semanas" data-valor="-1">' + I.izq + '<span class="txt">Anteriores</span></button>' +
+      (E.semana ? '<button type="button" class="sec" data-accion="semanas" data-valor="0">Hoy</button>' : '') +
+      '<button type="button" class="sec" data-accion="semanas" data-valor="1"><span class="txt">Siguientes</span>' + I.derN + '</button></span>';
+    var ley = '<div class="leyenda">' + leyenda() +
       '<span class="ley"><i class="cuadro" style="background:' + esc(color('Abuelos Lirio')) + '"></i>Abuelos Lirio</span>' +
       '<span class="ley"><i class="cuadro" style="background:' + esc(color('Abuelos Cerezo')) + '"></i>Abuelos Cerezo</span>' +
       '<span class="ley"><i class="cuadro" style="background:#1E3A5F"></i>Duerme en casa</span>' +
       '<span class="ley"><i class="cuadro" style="background:#212121"></i>Turno de Rocío (M · T · N)</span></div>';
-    var h = barra('Abuelos', 'Del ' + DIAS[l.getDay()] + ' ' + l.getDate() + ' al ' + DIAS[fin.getDay()] + ' ' + fin.getDate() + ' de ' + MESES[fin.getMonth()]) + ley;
+    var h = barra('Calendario', sub, modo() === 'marco' ? botones : '') + ley;
     if (modo() === 'marco') {
       h += '<div class="semana-cab">';
       ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].forEach(function (x) { h += '<span>' + x + '</span>'; });
       h += '</div>';
       for (var s = 0; s < 2; s++) {
         h += '<div class="semana-fila">';
-        for (var i = 0; i < 7; i++) h += celdaAbuelos(sumar(l, s * 7 + i));
+        for (var i = 0; i < 7; i++) h += celdaCal(sumar(l, s * 7 + i));
         h += '</div>';
       }
     } else {
-      h += '<div class="lista-dias">';
-      for (var j = 0; j < 14; j++) { var d = sumar(l, j); if (entre(hoy(), d) >= 0) h += celdaAbuelos(d); }
-      h += '</div>';
+      h += '<div class="pasar-m">' + botones + '</div><div class="lista-dias">';
+      for (var j = 0; j < 14; j++) {
+        if (j === 7) h += '<div class="sep-semana">Semana del ' + sumar(l, 7).getDate() + ' de ' + MESES[sumar(l, 7).getMonth()] + '</div>';
+        if (!E.semana && entre(hoy(), sumar(l, j)) < 0) continue; // en el móvil, la semana actual empieza hoy
+        h += celdaCal(sumar(l, j));
+      }
+      h += '</div><div class="pasar-m">' + botones + '</div>';
     }
-    return envolver(h, 'abuelos');
+    return envolver(h, 'calendario');
   }
 
   function vRecetas() {
@@ -735,7 +746,7 @@
       h += '<button type="button" class="receta" data-accion="receta" data-fila="' + r.fila + '"><b>' + esc(r.Nombre) + (r.Favorita === 'Sí' ? ' <span class="fav">★</span>' : '') +
         '</b><span class="sub">' + esc(meta) + '</span></button>';
     });
-    return envolver(h + '</div>', 'inicio');
+    return envolver(h + '</div>', 'recetas');
   }
 
   function vCocina() {
@@ -762,7 +773,7 @@
     } else {
       h += '<p class="paso-texto">Esta receta no tiene pasos apuntados.</p>';
     }
-    return envolver(h + '</section></div>', 'inicio');
+    return envolver(h + '</section></div>', 'recetas');
   }
 
   function vFotos() {
@@ -788,7 +799,7 @@
       (E.fotoActual ? '' : '<span class="foto-vacia">' + I.foto + (E.fotoOrden.length ? 'Cargando foto…' : 'La carpeta de fotos está vacía') + '</span>') +
       '<span class="foto-pie"><span class="fp-izq"><span class="reloj js-hora">' + horaTexto() + '</span><span class="fp-col"><b>' + mayus(DIAS[n.getDay()]) + ', ' + n.getDate() + ' de ' + MESES[n.getMonth()] + '</b>' +
       (sig ? '<span><i class="punto" style="background:' + esc(color(sig.quien)) + '"></i>' + esc((sig.hora ? sig.hora + ' · ' : '') + sig.titulo + ' · ' + sig.quien) + '</span>' : '') +
-      '</span></span>' + (w ? '<span class="fp-der">' + iconoTiempo(w.icono, 48) + '<span class="fp-col"><b class="t-temp">' + w.temp + '°</b><span>' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.max + '° / ' + w.min + '°</span></span></span>' : '') +
+      '</span></span>' + (w ? '<span class="fp-der">' + iconoTiempo(w.icono, 40) + '<span class="fp-col"><b class="t-temp">' + w.temp + '°</b><span>' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.max + '° / ' + w.min + '°</span></span></span>' : '') +
       '</span></button>';
   }
 
@@ -827,7 +838,7 @@
   }
 
   var VISTAS = {
-    inicio: vInicio, compra: vCompra, tareas: vTareas, agenda: vAgenda, abuelos: vAbuelos,
+    inicio: vInicio, compra: vCompra, tareas: vTareas, calendario: vCalendario, agenda: vCalendario, abuelos: vCalendario,
     recetas: vRecetas, cocina: vCocina, fotos: vFotos, noche: vNoche, ajustes: vAjustes
   };
 
@@ -873,6 +884,8 @@
   function ir(v) {
     if (v === 'fotos') { E.fotoCambio = ahoraMs(); if (!E.fotoActual) siguienteFoto(); }
     if (v !== 'noche') E.nocheManual = false;
+    if ((v === 'calendario' || v === 'agenda' || v === 'abuelos') && E.vista !== 'calendario') E.semana = 0;
+    if (v === 'agenda' || v === 'abuelos') v = 'calendario';
     E.vista = v;
     try { window.scrollTo(0, 0); } catch (e) { }
     pintar();
@@ -911,6 +924,10 @@
       it.blur();
       nuevaFila('Tareas', { 'Tarea': mayus(tx), 'Para': para, 'Prioridad': urg ? 'Alta' : 'Normal', 'Estado': 'Pendiente' },
         { Tarea: mayus(tx), Para: para, Prioridad: urg ? 'Alta' : 'Normal', Estado: 'Pendiente' }, 'Tarea añadida');
+    } else if (a === 'semanas') {
+      var paso = +el.getAttribute('data-valor');
+      E.semana = paso === 0 ? 0 : (E.semana || 0) + paso;
+      pintar();
     } else if (a === 'ver-comprados') {
       E.verComprados = !E.verComprados; pintar();
     } else if (a === 'ver-hechas') {
