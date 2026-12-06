@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '6'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '7'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -242,7 +242,8 @@
     llamar({ accion: 'leer' }, function (r) {
       E.cargando = false;
       if (E.enVuelo > 0) { setTimeout(cargar, 3000); return; }
-      var primera = !E.datos;
+      var primera = !E.datos || !E.ultimaCargaReal;
+      if (!E.ultimaCargaReal) { E.ultimaCargaReal = true; buscarVersion(); } // primera conexión tras arrancar: mira si hay versión nueva
       E.datos = r;
       E.error = null;
       E.ultimaCarga = new Date();
@@ -838,7 +839,7 @@
     h += '</div><p class="sub">Lo que añadas o taches desde aquí se apunta a nombre de ' + esc(q === 'Pantalla' ? 'la pantalla' : q) + '.</p>' +
       '<div class="botones"><button type="button" class="sec" data-accion="recargar">Recargar datos</button>' +
       '<button type="button" class="sec" data-accion="olvidar">Olvidar la clave en este aparato</button></div>' +
-      '<p class="sub">Dashboard Casa · versión 1 · ' + estadoSync() + '</p></div>';
+      '<p class="sub">Dashboard Casa · versión ' + VERSION + ' · ' + estadoSync() + '</p></div>';
     return envolver(h, 'inicio');
   }
 
@@ -1076,6 +1077,7 @@
     setInterval(cargar, CADA_DATOS);
     setInterval(buscarVersion, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) buscarVersion(); }, false);
+    window.addEventListener('online', function () { cargar(); buscarVersion(); }, false);
     setInterval(function () { if (E.datos) cargarTiempo(); }, CADA_TIEMPO);
   }
 
