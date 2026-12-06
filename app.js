@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '8'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '9'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -111,8 +111,8 @@
   function cfg(k, def) { var c = E.datos && E.datos.config; return c && c[k] ? c[k] : def; }
   function color(n) {
     var c = cfg('Color ' + n, COLORES[n] || '#8C867B'), m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
-    // En modo oscuro, el negro de Rocío no se vería: se pinta en gris claro.
-    if (esOscuro() && m && parseInt(m[1], 16) * 0.299 + parseInt(m[2], 16) * 0.587 + parseInt(m[3], 16) * 0.114 < 60) return '#BDBDBD';
+    // En modo oscuro, el negro de Rocío no se vería: se pinta en blanco.
+    if (esOscuro() && m && parseInt(m[1], 16) * 0.299 + parseInt(m[2], 16) * 0.587 + parseInt(m[3], 16) * 0.114 < 60) return '#EDEAE4';
     return c;
   }
   function esOscuro() {
@@ -461,6 +461,21 @@
     reloj: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'),
     cama: svg('<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 21v-3M21 21v-3M7 10V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/>', 26, 1.8)
   };
+  // Escribe la hora mientras se teclea: «12» → «12:», «9» → «09:», «12.3» → «12:3».
+  function formatoHora(v) {
+    v = v.replace(/[.,h ]/g, ':');
+    var p = v.split(':');
+    if (p.length > 1) {
+      var hh = p[0].replace(/\D/g, '').slice(0, 2), mm = p.slice(1).join('').replace(/\D/g, '').slice(0, 2);
+      if (!hh) return '';
+      return (hh.length === 1 ? '0' + hh : hh) + ':' + mm;
+    }
+    var d = v.replace(/\D/g, '').slice(0, 4);
+    if (d.length === 1 && +d > 2) return '0' + d + ':';
+    if (d.length >= 2) return d.slice(0, 2) + ':' + d.slice(2);
+    return d;
+  }
+
   function iconoTiempo(nombre, t) { return svg(ICONOS_TIEMPO[nombre] || NUBE, t || 56, 1.6); }
 
   // ---------- Piezas comunes ----------
@@ -491,7 +506,7 @@
     var ev = eventosDe(d), chips = chipsDia(d);
     var h = '<div class="dia"><div class="dia-cab" data-accion="dia" data-fecha="' + textoFecha(d) + '"><span class="dia-nombre">' + esc(nombreDia(d)) + '</span>' + chips + '</div>';
     if (ev.length) ev.forEach(function (e) { h += filaEvento(e); });
-    else if (vacioTexto) h += '<div class="nada">' + vacioTexto + '</div>';
+    else if (vacioTexto && !chips) h += '<div class="nada">' + vacioTexto + '</div>';
     return h + '</div>';
   }
 
@@ -540,7 +555,7 @@
     if (!w) return '<div class="tiempo"><div class="t-texto"><b>' + esc(ciudad) + '</b><span>Cargando el tiempo…</span></div></div>';
     var h = '<div class="tiempo"><span class="t-icono">' + iconoTiempo(w.icono, grande ? 56 : 30) + '</span>' +
       '<span class="t-temp">' + w.temp + '°</span><div class="t-texto"><b>' + esc(ciudad) + ' · ' + esc(w.texto) + '</b>' +
-      '<span>Máx ' + w.max + '° · Mín ' + w.min + '°' + (w.lluvia !== null ? ' · Lluvia ' + w.lluvia + ' %' : '') + '</span></div>';
+      '<span>Mín ' + w.min + '° · Máx ' + w.max + '°' + (w.lluvia !== null ? ' · Lluvia ' + w.lluvia + ' %' : '') + '</span></div>';
     if (grande && w.horas.length) {
       h += '<div class="t-horas">';
       w.horas.forEach(function (x) { h += '<div><span>' + x.h + '</span><b>' + x.t + '°</b></div>'; });
@@ -768,10 +783,11 @@
 
   function vCalendario() {
     var l = sumar(lunes(hoy()), 14 * (E.semana || 0)), fin = sumar(l, 13);
-    var sub = 'Del ' + DIAS[l.getDay()] + ' ' + l.getDate() + (l.getMonth() !== fin.getMonth() ? ' de ' + MESES[l.getMonth()] : '') +
+    var ocultarPasados = modo() !== 'marco' && !E.semana && !E.conPasados, ini = ocultarPasados ? hoy() : l;
+    var sub = 'Del ' + DIAS[ini.getDay()] + ' ' + ini.getDate() + (ini.getMonth() !== fin.getMonth() ? ' de ' + MESES[ini.getMonth()] : '') +
       ' al ' + DIAS[fin.getDay()] + ' ' + fin.getDate() + ' de ' + MESES[fin.getMonth()];
     var botones = '<span class="pasar"><button type="button" class="sec" data-accion="semanas" data-valor="-1">' + I.izq + '<span class="txt">Anteriores</span></button>' +
-      (E.semana ? '<button type="button" class="sec" data-accion="semanas" data-valor="0">Hoy</button>' : '') +
+      (E.semana || E.conPasados ? '<button type="button" class="sec" data-accion="semanas" data-valor="0">Hoy</button>' : '') +
       '<button type="button" class="sec" data-accion="semanas" data-valor="1"><span class="txt">Siguientes</span>' + I.derN + '</button></span>';
     var ley = '<div class="leyenda">' + leyenda() +
       '<span class="ley"><i class="cuadro" style="background:' + esc(color('Abuelos Lirio')) + '"></i>Abuelos Lirio</span>' +
@@ -792,7 +808,7 @@
       h += '<div class="pasar-m">' + botones + '</div><div class="lista-dias">';
       for (var j = 0; j < 14; j++) {
         if (j === 7) h += '<div class="sep-semana">Semana del ' + sumar(l, 7).getDate() + ' de ' + MESES[sumar(l, 7).getMonth()] + '</div>';
-        if (!E.semana && entre(hoy(), sumar(l, j)) < 0) continue; // en el móvil, la semana actual empieza hoy
+        if (ocultarPasados && entre(hoy(), sumar(l, j)) < 0) continue; // en el móvil, la semana actual empieza hoy
         h += celdaCal(sumar(l, j));
       }
       h += '</div><div class="pasar-m">' + botones + '</div>';
@@ -853,7 +869,7 @@
         '<b>' + mayus(DIAS[n.getDay()]) + '</b><span class="l">' + n.getDate() + ' de ' + MESES[n.getMonth()] + '</span>' +
         (sig ? '<span class="l ev-f"><i class="punto" style="background:' + esc(color(sig.quien)) + '"></i>' + esc((sig.hora ? sig.hora + ' · ' : '') + sig.titulo) + '</span>' : '') + '</span>';
       var der = '<span class="lado der" style="width:' + lado + 'px">' + (w ? '<span class="lado-ico">' + iconoTiempo(w.icono, 72) + '</span><b class="t-temp">' + w.temp + '°</b>' +
-        '<span class="l">' + esc(w.texto) + '</span><span class="l">' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.max + '° / ' + w.min + '°</span>' : '') + '</span>';
+        '<span class="l">' + esc(w.texto) + '</span><span class="l">' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.min + '° / ' + w.max + '°</span>' : '') + '</span>';
       return '<button type="button" class="fotos vertical" data-ir="inicio" aria-label="Volver al inicio"><span id="foto" class="foto" style="left:' + lado + 'px;right:' + lado +
         'px;background-image:url(&quot;' + E.fotoActual + '&quot;)"></span>' + izq + der + '</button>';
     }
@@ -862,7 +878,7 @@
       (E.fotoActual ? '' : '<span class="foto-vacia">' + I.foto + (E.fotoOrden.length ? 'Cargando foto…' : 'La carpeta de fotos está vacía') + '</span>') +
       '<span class="foto-pie"><span class="fp-izq"><span class="reloj js-hora">' + horaTexto() + '</span><span class="fp-col"><b>' + mayus(DIAS[n.getDay()]) + ', ' + n.getDate() + ' de ' + MESES[n.getMonth()] + '</b>' +
       (sig ? '<span><i class="punto" style="background:' + esc(color(sig.quien)) + '"></i>' + esc((sig.hora ? sig.hora + ' · ' : '') + sig.titulo + ' · ' + sig.quien) + '</span>' : '') +
-      '</span></span>' + (w ? '<span class="fp-der">' + iconoTiempo(w.icono, 40) + '<span class="fp-col"><b class="t-temp">' + w.temp + '°</b><span>' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.max + '° / ' + w.min + '°</span></span></span>' : '') +
+      '</span></span>' + (w ? '<span class="fp-der">' + iconoTiempo(w.icono, 40) + '<span class="fp-col"><b class="t-temp">' + w.temp + '°</b><span>' + esc(cfg('Ciudad', 'Atarfe')) + ' · ' + w.min + '° / ' + w.max + '°</span></span></span>' : '') +
       '</span></button>';
   }
 
@@ -1079,7 +1095,7 @@
   function ir(v) {
     if (v === 'fotos') { E.fotoCambio = ahoraMs(); if (!E.fotoActual) siguienteFoto(); }
     if (v !== 'noche') E.nocheManual = false;
-    if ((v === 'calendario' || v === 'agenda' || v === 'abuelos') && E.vista !== 'calendario' && E.vista !== 'dia') E.semana = 0;
+    if ((v === 'calendario' || v === 'agenda' || v === 'abuelos') && E.vista !== 'calendario' && E.vista !== 'dia') { E.semana = 0; E.conPasados = false; }
     E.modal = null;
     if (v === 'agenda' || v === 'abuelos') v = 'calendario';
     E.vista = v;
@@ -1154,6 +1170,7 @@
     } else if (a === 'anadir-evento') {
       var tit = limpiar($('ev-titulo').value), hora = limpiar($('ev-hora').value), quien2 = $('ev-quien').value;
       if (!tit) { $('ev-titulo').focus(); return; }
+      if (/^\d{1,2}:?$/.test(hora)) hora = hora.replace(':', '') + ':00';
       if (hora && !/^\d{1,2}:\d{2}$/.test(hora)) { aviso('Escribe la hora como 17:30, o déjala vacía'); return; }
       if (hora.length === 4) hora = '0' + hora;
       $('ev-titulo').blur(); $('ev-hora').blur();
@@ -1172,8 +1189,13 @@
         { Tarea: mayus(tx), Para: para, Prioridad: urg ? 'Alta' : 'Normal', Estado: 'Pendiente' }, 'Tarea añadida');
     } else if (a === 'semanas') {
       var paso = +el.getAttribute('data-valor');
-      E.semana = paso === 0 ? 0 : (E.semana || 0) + paso;
+      var hayPasados = entre(lunes(hoy()), hoy()) > 0;
+      if (paso === 0) { E.semana = 0; E.conPasados = false; }
+      // En el móvil, el primer «Anteriores» enseña los días que ya pasaron de esta semana.
+      else if (paso === -1 && modo() !== 'marco' && !E.semana && !E.conPasados && hayPasados) E.conPasados = true;
+      else { E.semana = (E.semana || 0) + paso; E.conPasados = E.semana === 0 && paso === 1; }
       pintar();
+      try { window.scrollTo(0, 0); } catch (e) { }
     } else if (a === 'ver-comprados') {
       E.verComprados = !E.verComprados; pintar();
     } else if (a === 'ver-hechas') {
@@ -1300,6 +1322,11 @@
     }, false);
     document.addEventListener('input', function (ev) {
       if (ev.target && ev.target.id === 'nuevo-producto') sugerir(ev.target);
+      if (ev.target && ev.target.id === 'ev-hora') {
+        var el = ev.target, v = el.value, borrando = v.length < (E.horaPrev || '').length;
+        if (!borrando) { v = formatoHora(v); if (v !== el.value) el.value = v; }
+        E.horaPrev = el.value;
+      }
     }, false);
     document.addEventListener('change', function (ev) {
       if (ev.target && ev.target.id === 'nueva-cat') E.catTocada = true;

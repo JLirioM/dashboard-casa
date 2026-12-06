@@ -431,3 +431,17 @@ body.oscuro, .oscuro .movil { background: #141311; color: #EDEAE4; }
 .form-ev #ev-titulo { -webkit-flex: 1 1 160px; flex: 1 1 160px; }
 .form-ev select { max-width: 160px; }
 .oscuro .cuadro[style*="212121"] { background: #EDEAE4 !important; }
+
+/* v9: modo oscuro — lo negro de Rocío pasa a blanco con texto negro */
+.oscuro .chip-turno, .oscuro .chip-turno.reten { background: #EDEAE4; color: #141311; }
+.oscuro .chip-turno .segs i { background: #B5AFA3; }
+.oscuro .chip-turno .segs i.on { background: #141311; }
+.oscuro .chip-turno.reten .segs i.on { background: #E91E63; }
+.oscuro .opcion.op-reten.activo { background: #EDEAE4; color: #141311; border-color: #E91E63; }
+.oscuro .turno-c > span:first-child { color: #EDEAE4; }
+.oscuro .celda-num .vienen-c, .oscuro .vienen, .oscuro .vienen span, .oscuro .vienen b { color: #fff; }
+.oscuro .m-tiempo b, .oscuro .t-temp { color: #EDEAE4; }
+.oscuro .fp-der .t-temp, .oscuro .lado .t-temp { color: #fff; }
+/* v9: en el móvil los tres botones (Anteriores · Hoy · Siguientes) caben en una fila */
+.pasar-m .pasar { display: -webkit-flex; display: flex; width: 100%; }
+.pasar-m .pasar .sec { -webkit-flex: 1 1 auto; flex: 1 1 auto; padding-left: 8px; padding-right: 8px; -webkit-justify-content: center; justify-content: center; white-space: nowrap; }
