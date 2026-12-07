@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '9'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '10'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -458,6 +458,7 @@
     mas: svg('<path d="M12 5v14M5 12h14"/>', 22, 2.4),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 18, 3),
     rueda: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    calc: svg('<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/>'),
     reloj: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'),
     cama: svg('<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 21v-3M21 21v-3M7 10V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/>', 26, 1.8)
   };
@@ -818,7 +819,7 @@
 
   function vRecetas() {
     var l = recetas();
-    var h = barra('Recetas', l.length ? 'Toca una para cocinar' : '') + '<div class="recetas">';
+    var h = barra('Recetas', l.length ? 'Toca una para cocinar' : '', botonCalc()) + '<div class="recetas">';
     if (!l.length) h += '<div class="nada grande">Todavía no hay recetas. Díselo a Claude con «casa receta …» y aparecerán aquí.</div>';
     l.forEach(function (r) {
       var meta = [r.Tipo, r.Raciones ? r.Raciones + ' raciones' : '', r.Minutos ? r.Minutos + ' min' : ''].filter(function (x) { return x; }).join(' · ');
@@ -832,27 +833,149 @@
     var r = null;
     filas('recetas').forEach(function (f) { if (f.fila === E.recetaFila) r = f; });
     if (!r) { E.vista = 'recetas'; return vRecetas(); }
-    var ings = lineas(r.Ingredientes), pasos = lineas(r.Pasos);
+    var ings = lineas(r.Ingredientes).map(sinGuion), pasos = lineas(r.Pasos), notas = lineas(r.Notas).map(sinGuion);
     if (E.paso >= pasos.length) E.paso = Math.max(0, pasos.length - 1);
     var meta = [r.Tipo, r.Raciones ? r.Raciones + ' raciones' : '', r.Minutos ? r.Minutos + ' min' : ''].filter(function (x) { return x; }).join(' · ');
-    var h = (modo() === 'marco' ? barra(esc(r.Nombre), esc(meta)).replace('data-ir="inicio">' + I.izq + 'Inicio', 'data-ir="recetas">' + I.izq + 'Recetas') : barra(esc(r.Nombre), esc(meta)));
+    var h = (modo() === 'marco' ? barra(esc(r.Nombre), esc(meta), botonCalc()).replace('data-ir="inicio">' + I.izq + 'Inicio', 'data-ir="recetas">' + I.izq + 'Recetas') : barra(esc(r.Nombre), esc(meta), botonCalc()));
     h += '<div class="cocina"><section class="panel ings"><div class="panel-cab"><h2>Ingredientes</h2><span class="sub">Toca para marcar</span></div><div class="lista">';
     ings.forEach(function (x, i) {
-      var m = !!E.ingredientes[i];
-      h += '<button type="button" class="item' + (m ? ' hecho' : '') + '" data-accion="ing" data-i="' + i + '">' + caja(m) + '<span class="item-texto">' + esc(x) + '</span></button>';
+      if (esSeccion(x)) { h += tituloSeccion(x); return; }
+      var m = !!E.ingredientes[i], p = partesIng(x);
+      h += '<button type="button" class="item ing' + (m ? ' hecho' : '') + '" data-accion="ing" data-i="' + i + '">' + caja(m) +
+        '<span class="item-texto">' + esc(p.nombre) + (p.nota ? '<span class="ing-nota">' + esc(p.nota) + '</span>' : '') + '</span>' +
+        (p.cant ? '<span class="ing-cant">' + esc(p.cant) + '</span>' : '') + '</button>';
     });
     if (!ings.length) h += '<div class="nada">Sin ingredientes apuntados</div>';
+    if (notas.length) {
+      h += '<div class="notas-receta">';
+      notas.forEach(function (x) { h += esSeccion(x) ? tituloSeccion(x) : '<p>' + esc(x) + '</p>'; });
+      h += '</div>';
+    }
     h += '</div></section><section class="panel paso">';
     if (pasos.length) {
       h += '<div class="paso-cab">Paso ' + (E.paso + 1) + ' de ' + pasos.length + '</div><div class="barras">';
       for (var i = 0; i < pasos.length; i++) h += '<i class="' + (i <= E.paso ? 'on' : '') + '"></i>';
-      h += '</div><p class="paso-texto">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')) + '</p>' +
+      h += '</div><p class="paso-texto">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')).replace(/(\d) (%|g\b|min\b|seg\b)/g, '$1&nbsp;$2') + '</p>' + reparto(pasos[E.paso]) +
         '<div class="paso-botones"><button type="button" class="sec grande" data-accion="paso-ant"' + (E.paso === 0 ? ' disabled' : '') + '>' + I.izqG + 'Anterior</button>' +
         '<button type="button" class="principal grande" data-accion="paso-sig">' + (E.paso === pasos.length - 1 ? 'Terminado' : 'Siguiente') + I.derG + '</button></div>';
     } else {
       h += '<p class="paso-texto">Esta receta no tiene pasos apuntados.</p>';
     }
     return envolver(h + '</section></div>', 'recetas');
+  }
+
+  // ---------- Recetas: secciones, cantidades y reparto por porcentajes ----------
+  // El título va en mayúsculas pequeñas, pero lo que está entre paréntesis se respeta («1.050 g», no «1.050 G»).
+  function tituloSeccion(x) {
+    x = x.replace(/:$/, '');
+    return '<div class="grupo">' + esc(x).replace(/\(([^)]*)\)/g, '<span class="grupo-p">($1)</span>') + '</div>';
+  }
+  function sinGuion(x) { return x.replace(/^[-•*·]\s*/, ''); }
+  // «VERDURAS Y ARROZ (1.050 g)» o «Otros:» son títulos de sección, no ingredientes.
+  function esSeccion(x) {
+    if (/:$/.test(x)) return true;
+    var letras = x.replace(/\([^)]*\)/g, '');
+    return /[A-ZÁÉÍÓÚÑ]{3}/.test(letras) && letras === letras.toUpperCase();
+  }
+  // «Rosada: 140 g (sobre papel)» → nombre «Rosada», cantidad «140 g», nota «sobre papel».
+  function partesIng(x) {
+    var m = /^([^:]+):\s*(.+)$/.exec(x), r = { nombre: x, cant: '', nota: '' };
+    if (!m) return r;
+    r.nombre = m[1]; r.cant = m[2];
+    var n = /^([^(]*?)\s*\((.*)\)\s*$/.exec(r.cant);
+    if (n) { r.cant = n[1]; r.nota = n[2]; }
+    return r;
+  }
+  function porcentajes(t) {
+    var re = /(\d+(?:[.,]\d+)?)\s*%/g, m, l = [];
+    while ((m = re.exec(t))) if (l.indexOf(m[1]) < 0) l.push(m[1]);
+    return l;
+  }
+  function textoReparto(pcts) {
+    var peso = numCalc(E.pesoReparto || '');
+    if (!peso) return 'Escribe lo que pesa y te digo cuánto es cada parte';
+    return pcts.map(function (p) { return '<span><b>' + p + ' %</b> → ' + fmtCalc(Math.round(peso * numCalc(p) / 100)) + ' g</span>'; }).join('');
+  }
+  // Si el paso habla de porcentajes, debajo sale un recuadro: escribes el peso y salen los gramos de cada parte.
+  function reparto(paso) {
+    var pcts = porcentajes(paso);
+    if (!pcts.length) return '';
+    return '<div class="reparto"><label for="paso-peso">Peso total</label><input id="paso-peso" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="' + esc(E.pesoReparto || '') + '" data-pcts="' + pcts.join('|') + '"><span class="reparto-g">g</span>' +
+      '<div id="reparto-res" class="reparto-res">' + textoReparto(pcts) + '</div></div>';
+  }
+
+  // ---------- Calculadora (ventana encima) ----------
+  function botonCalc() {
+    return '<button type="button" class="sec calc-b" data-accion="abrir-calc" aria-label="Calculadora">' + I.calc + '<span class="calc-txt">Calculadora</span></button>';
+  }
+  // Acepta «1.050», «1050,5» y también «1050.5» (teclados que solo tienen punto).
+  function numCalc(s) {
+    s = String(s).replace(/\s/g, '');
+    if (s.indexOf(',') >= 0 || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    var n = parseFloat(s); return isNaN(n) ? 0 : n;
+  }
+  function fmtCalc(n) {
+    if (!isFinite(n)) return 'Error';
+    n = Math.round(n * 10000) / 10000;
+    var neg = n < 0, s = String(Math.abs(n));
+    if (/e/.test(s)) return (neg ? '-' : '') + s;
+    var p = s.split('.'), ent = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (neg ? '-' : '') + ent + (p[1] ? ',' + p[1] : '');
+  }
+  function calcNueva() { return { a: null, op: null, x: '0', fresco: true, pendiente: false, ultimo: '' }; }
+  function operar(a, op, b) { return op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : (b === 0 ? NaN : a / b); }
+  function pulsarCalc(v) {
+    var c = E.calc || (E.calc = calcNueva());
+    if (c.x === 'Error') { E.calc = c = calcNueva(); }
+    if (/^\d$/.test(v)) {
+      if (c.fresco) { c.x = '0'; c.fresco = false; }
+      var crudo = c.x.replace(/\./g, '');
+      if (crudo.replace(/\D/g, '').length >= 12) return;
+      crudo = crudo === '0' ? v : crudo + v;
+      c.x = conPuntos(crudo); c.pendiente = true;
+    } else if (v === ',') {
+      if (c.fresco) { c.x = '0'; c.fresco = false; }
+      if (c.x.indexOf(',') < 0) c.x += ',';
+      c.pendiente = true;
+    } else if (v === 'C') {
+      E.calc = calcNueva();
+    } else if (v === 'borrar') {
+      if (!c.fresco) { var s = c.x.replace(/\./g, ''); s = s.length > 1 ? s.slice(0, -1) : '0'; if (s === '-') s = '0'; c.x = conPuntos(s); }
+    } else if (v === '%') {
+      var b = numCalc(c.x);
+      b = (c.op === '+' || c.op === '−') && c.a !== null ? c.a * b / 100 : b / 100;
+      c.x = fmtCalc(b); c.fresco = true; c.pendiente = true;
+    } else if (v === '=') {
+      if (c.op && c.pendiente) {
+        c.ultimo = fmtCalc(c.a) + ' ' + c.op + ' ' + c.x + ' =';
+        c.x = fmtCalc(operar(c.a, c.op, numCalc(c.x))); c.a = null; c.op = null;
+      }
+      c.fresco = true; c.pendiente = false;
+    } else {
+      if (c.op && c.pendiente) { c.a = operar(c.a, c.op, numCalc(c.x)); c.x = fmtCalc(c.a); }
+      else if (!c.op) c.a = numCalc(c.x);
+      c.op = v; c.fresco = true; c.pendiente = false; c.ultimo = '';
+    }
+    var c2 = E.calc, ex = $('calc-expr'), px = $('calc-x');
+    if (ex) ex.innerHTML = esc(c2.op ? fmtCalc(c2.a) + ' ' + c2.op : c2.ultimo) || '&nbsp;';
+    if (px) px.innerHTML = esc(c2.x);
+  }
+  // La parte entera con puntos de miles: «1050» → «1.050»; respeta la coma decimal.
+  function conPuntos(s) {
+    var p = s.split(','), ent = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return ent + (p.length > 1 ? ',' + p[1] : '');
+  }
+  function vCalc() {
+    var c = E.calc || (E.calc = calcNueva());
+    var teclas = [['C', 'C', 'fn'], ['borrar', '⌫', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
+      ['7'], ['8'], ['9'], ['×', '×', 'op'], ['4'], ['5'], ['6'], ['−', '−', 'op'], ['1'], ['2'], ['3'], ['+', '+', 'op'], ['0', '0', 'cero'], [',', ','], ['=', '=', 'igual']];
+    var h = '<div class="modal-fondo" data-accion="cerrar-calc"><div class="modal calc" data-accion="nada" role="dialog" aria-label="Calculadora">' +
+      '<div class="calc-cab"><h2>Calculadora</h2><button type="button" class="sec" data-accion="cerrar-calc">Cerrar</button></div>' +
+      '<div class="calc-pantalla"><div id="calc-expr" class="calc-expr">' + (esc(c.op ? fmtCalc(c.a) + ' ' + c.op : c.ultimo) || '&nbsp;') + '</div><div id="calc-x" class="calc-x">' + esc(c.x) + '</div></div><div class="calc-teclas">';
+    teclas.forEach(function (t) {
+      h += '<button type="button" class="tecla' + (t[2] ? ' t-' + t[2] : '') + '" data-accion="calc" data-valor="' + t[0] + '">' + (t[1] || t[0]) + '</button>';
+    });
+    return h + '</div></div></div>';
   }
 
   function vFotos() {
@@ -1073,7 +1196,8 @@
       return;
     }
     E.diaPintado = claveDia(hoy());
-    app.innerHTML = (VISTAS[E.vista] || vInicio)() + (E.modal && E.vista !== 'fotos' && E.vista !== 'noche' ? vModal() : '');
+    app.innerHTML = (VISTAS[E.vista] || vInicio)() + (E.modal && E.vista !== 'fotos' && E.vista !== 'noche' ? vModal() : '') +
+      (E.calcAbierta && (E.vista === 'recetas' || E.vista === 'cocina') ? vCalc() : '');
     if (E.enfocar && $('nuevo-producto')) { E.enfocar = false; try { $('nuevo-producto').focus(); } catch (e) { } }
   }
 
@@ -1156,6 +1280,12 @@
       E.modal = null;
       if (fd) escribirDia('Abuelos', fd, { 'Duerme': v }, v ? v + ' duerme esa noche' : 'Quitado');
       else pintar();
+    } else if (a === 'abrir-calc') {
+      E.calcAbierta = true; pintar();
+    } else if (a === 'cerrar-calc') {
+      E.calcAbierta = false; pintar();
+    } else if (a === 'calc') {
+      pulsarCalc(el.getAttribute('data-valor'));
     } else if (a === 'cerrar-modal') {
       E.modal = null; pintar();
     } else if (a === 'nada') {
@@ -1201,7 +1331,7 @@
     } else if (a === 'ver-hechas') {
       E.verHechas = !E.verHechas; pintar();
     } else if (a === 'receta') {
-      E.recetaFila = +fila; E.paso = 0; E.ingredientes = {}; ir('cocina');
+      E.recetaFila = +fila; E.paso = 0; E.ingredientes = {}; E.pesoReparto = ''; ir('cocina');
     } else if (a === 'ing') {
       var i = el.getAttribute('data-i'); E.ingredientes[i] = !E.ingredientes[i]; pintar();
     } else if (a === 'paso-ant') {
@@ -1322,6 +1452,11 @@
     }, false);
     document.addEventListener('input', function (ev) {
       if (ev.target && ev.target.id === 'nuevo-producto') sugerir(ev.target);
+      if (ev.target && ev.target.id === 'paso-peso') {
+        E.pesoReparto = ev.target.value;
+        var res = $('reparto-res');
+        if (res) res.innerHTML = textoReparto(ev.target.getAttribute('data-pcts').split('|'));
+      }
       if (ev.target && ev.target.id === 'ev-hora') {
         var el = ev.target, v = el.value, borrando = v.length < (E.horaPrev || '').length;
         if (!borrando) { v = formatoHora(v); if (v !== el.value) el.value = v; }

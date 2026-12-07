@@ -445,3 +445,45 @@ body.oscuro, .oscuro .movil { background: #141311; color: #EDEAE4; }
 /* v9: en el móvil los tres botones (Anteriores · Hoy · Siguientes) caben en una fila */
 .pasar-m .pasar { display: -webkit-flex; display: flex; width: 100%; }
 .pasar-m .pasar .sec { -webkit-flex: 1 1 auto; flex: 1 1 auto; padding-left: 8px; padding-right: 8px; -webkit-justify-content: center; justify-content: center; white-space: nowrap; }
+
+/* v10: recetas con secciones, cantidades, notas, reparto por porcentajes y calculadora */
+.ing .item-texto { line-height: 1.25; }
+.ing-nota { display: block; font-size: 14px; color: #625D54; margin-top: 2px; }
+.ing-cant { font-size: 19px; font-weight: 700; margin-left: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item.hecho .ing-cant { color: #9A958B; text-decoration: line-through; }
+.notas-receta { margin-top: 14px; padding-top: 4px; border-top: 2px solid #E6E2DA; }
+.notas-receta p { font-size: 17px; line-height: 1.35; margin: 6px 0; }
+.reparto { background: #F4F2ED; border-radius: 16px; padding: 14px 16px; margin-top: 16px; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-items: center; align-items: center; }
+.reparto label { font-size: 17px; font-weight: 700; margin-right: 10px; }
+.reparto input { width: 130px; height: 52px; border-radius: 12px; border: 1px solid #D6D1C6; background: #fff; padding: 0 12px; font-size: 24px; font-weight: 600; }
+.reparto-g { font-size: 20px; margin: 0 14px 0 8px; }
+.reparto-res { -webkit-flex: 1 1 260px; flex: 1 1 260px; font-size: 17px; color: #625D54; margin: 6px 0; }
+.reparto-res span { display: inline-block; font-size: 24px; color: #1B1A17; margin-right: 22px; }
+.reparto-res b { font-weight: 700; }
+.calc-b .ico { margin-right: 6px; }
+.modo-movil .calc-b { width: 48px; height: 48px; padding: 0; -webkit-justify-content: center; justify-content: center; }
+.modo-movil .calc-b .calc-txt { display: none; }
+.modo-movil .calc-b .ico { margin: 0; }
+.modal.calc { max-width: 400px; padding: 18px; }
+.calc-cab { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-bottom: 12px; }
+.calc-cab h2 { -webkit-flex: 1; flex: 1; margin: 0; font-size: 22px; }
+.calc-pantalla { background: #F4F2ED; border-radius: 14px; padding: 10px 16px; text-align: right; margin-bottom: 12px; }
+.calc-expr { font-size: 18px; color: #625D54; min-height: 24px; }
+.calc-x { font-size: 44px; font-weight: 600; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.calc-teclas { overflow: hidden; margin-right: -8px; }
+.tecla { float: left; width: 25%; width: calc(25% - 8px); height: 62px; margin: 0 8px 8px 0; border-radius: 14px; border: 1px solid #DDD8CE; background: #fff; font-size: 26px; font-weight: 600; }
+.tecla.t-cero { width: 50%; width: calc(50% - 8px); }
+.tecla.t-fn { background: #EBE7DF; }
+.tecla.t-op { background: #1B1A17; border-color: #1B1A17; color: #fff; }
+.tecla.t-igual { background: #C26A00; border-color: #C26A00; color: #fff; }
+.oscuro .ing-nota, .oscuro .calc-expr, .oscuro .reparto-res { color: #A8A296; }
+.oscuro .notas-receta { border-color: #33312C; }
+.oscuro .reparto, .oscuro .calc-pantalla { background: #2A2925; }
+.oscuro .reparto input { background: #1F1E1B; border-color: #3A3833; color: #EDEAE4; }
+.oscuro .reparto-res span { color: #EDEAE4; }
+.oscuro .tecla { background: #2A2925; border-color: #3A3833; color: #EDEAE4; }
+.oscuro .tecla.t-fn { background: #33312C; }
+.oscuro .tecla.t-op { background: #EDEAE4; border-color: #EDEAE4; color: #141311; }
+.oscuro .tecla.t-igual { background: #C26A00; border-color: #C26A00; color: #fff; }
+.grupo-p { text-transform: none; letter-spacing: 0; }
+.tecla { display: block; text-align: center; padding: 0; line-height: 60px; }
