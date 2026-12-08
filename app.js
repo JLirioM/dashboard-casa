@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '11'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '12'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -60,7 +60,7 @@
     datos: null, vista: 'inicio', error: null, cargando: false, enVuelo: 0, ultimaCarga: null,
     tiempo: null, ultimoToque: ahoraMs(), diaPintado: '',
     recien: {}, verComprados: false, verHechas: false, catTocada: false,
-    recetaFila: null, paso: 0, ingredientes: {}, filtroRec: {},
+    recetaFila: null, paso: 0, ingredientes: {}, filtroRec: {}, cola: [], temp: null,
     fotoIdx: 0, fotoActual: null, fotoCache: {}, fotoOrden: [], fotoCambio: 0
   };
   var memoria = {};
@@ -294,6 +294,7 @@
       var primera = !E.datos || !E.ultimaCargaReal;
       if (!E.ultimaCargaReal) { E.ultimaCargaReal = true; buscarVersion(); } // primera conexión tras arrancar: mira si hay versión nueva
       E.datos = r;
+      if (E.cola.length) { aplicarCola(); vaciarCola(); }
       E.error = null;
       E.ultimaCarga = new Date();
       try { window.localStorage.setItem('dc_datos', JSON.stringify(r)); window.localStorage.setItem('dc_datos_hora', String(ahoraMs())); } catch (e) { }
@@ -315,6 +316,160 @@
     });
   }
 
+
+  // ---------- Cola sin conexión ----------
+  // Si al escribir no hay conexión, el cambio se guarda en el aparato y se manda solo al volver.
+  // «nueva» solo se encola si ni siquiera salió (sin conexión); si tardó demasiado pudo llegar y no se repite.
+  function leerCola() { try { return JSON.parse(leer('dc_cola') || '[]') || []; } catch (e) { return []; } }
+  function guardarCola() { guardar('dc_cola', E.cola.length ? JSON.stringify(E.cola) : null); }
+  function encolar(obj) {
+    var o = {}, k;
+    for (k in obj) if (obj.hasOwnProperty(k) && k !== 'clave') o[k] = obj[k];
+    E.cola.push(o);
+    guardarCola();
+  }
+  function escribirPuente(obj, bien, mal) {
+    if (E.cola.length) { encolar(obj); bien({ ok: true, encolado: true }); return; } // mantiene el orden
+    llamar(obj, bien, function (err) {
+      var sinRed = err === 'Sin conexión' || (err === 'Tarda demasiado' && obj.tipo !== 'nueva');
+      if (sinRed) {
+        encolar(obj);
+        aviso('Sin conexión: se guardará solo al volver');
+        bien({ ok: true, encolado: true });
+        pintar();
+      } else if (mal) mal(err);
+    });
+  }
+  function vaciarCola() {
+    if (E.vaciando || !E.cola.length || !leer('dc_clave')) return;
+    E.vaciando = true;
+    E.intentoCola = ahoraMs();
+    var op = E.cola[0], copia = {}, k;
+    for (k in op) if (op.hasOwnProperty(k)) copia[k] = op[k];
+    llamar(copia, function () {
+      E.vaciando = false;
+      E.cola.shift();
+      guardarCola();
+      if (E.cola.length) vaciarCola();
+      else { aviso('Cambios guardados'); cargar(); }
+    }, function (err) {
+      E.vaciando = false;
+      if (err === 'Sin conexión' || err === 'Tarda demasiado') return; // se reintenta más tarde
+      E.cola.shift();
+      guardarCola();
+      aviso('No se ha podido guardar un cambio: ' + err);
+      if (E.cola.length) vaciarCola(); else cargar();
+    });
+  }
+  // Vuelve a poner en pantalla lo que aún está en la cola (los datos recién leídos todavía no lo tienen).
+  function aplicarCola() {
+    E.cola.forEach(function (op) {
+      var lista = E.datos && (E.datos[clave(op.hoja || '')] || (E.datos[clave(op.hoja || '')] = []));
+      if (!lista) return;
+      if (op.tipo === 'estado' || op.tipo === 'campo') {
+        lista.forEach(function (f) {
+          if (f.fila !== op.fila) return;
+          if (op.tipo === 'estado') { f.Estado = op.estado; E.recien[op.hoja + f.fila] = true; } else f[op.columna] = op.valor;
+        });
+      } else if (op.tipo === 'nueva') {
+        var t = { fila: null, temporal: true }, k;
+        for (k in op.valores) t[k] = op.valores[k];
+        lista.push(t);
+      } else if (op.tipo === 'dia') {
+        var fila = null, c;
+        lista.forEach(function (f) { if (f.Fecha === op.fecha && f.Estado !== 'Cancelado') fila = f; });
+        if (!fila) { fila = { Fecha: op.fecha, Estado: 'Activo', fila: null, temporal: true }; lista.push(fila); }
+        for (c in op.valores) fila[c] = op.valores[c];
+      }
+    });
+  }
+
+  // ---------- Temporizador del modo cocina ----------
+  var CTX_AUDIO = null;
+  function audio() {
+    if (!CTX_AUDIO) { var C = window.AudioContext || window.webkitAudioContext; if (C) { try { CTX_AUDIO = new C(); } catch (e) { } } }
+    return CTX_AUDIO;
+  }
+  // El navegador solo deja sonar si antes se ha tocado la pantalla: se «despierta» el audio al poner el temporizador.
+  function desbloquearAudio() {
+    var a = audio();
+    if (!a) return;
+    try {
+      var b = a.createBuffer(1, 1, 22050), s = a.createBufferSource();
+      s.buffer = b; s.connect(a.destination);
+      if (s.start) s.start(0); else s.noteOn(0);
+      if (a.resume) a.resume();
+    } catch (e) { }
+  }
+  function pitido() {
+    var a = audio();
+    if (!a) return;
+    try {
+      [0, 0.28, 0.56].forEach(function (d) {
+        var o = a.createOscillator(), g = a.createGain(), t = a.currentTime + d;
+        o.type = 'square'; o.frequency.value = 880;
+        o.connect(g); g.connect(a.destination);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        if (o.start) { o.start(t); o.stop(t + 0.24); } else { o.noteOn(t); o.noteOff(t + 0.24); }
+      });
+    } catch (e) { }
+  }
+  // «24 min», «1 min 30 seg», «2 h» → segundos. Solo cuentan los de 30 segundos o más.
+  function duraciones(t) {
+    var re = /(\d+)\s*(horas?|h|minutos?|min|segundos?|seg)\b(?:\s*(?:y\s*)?(\d+)\s*(minutos?|min|segundos?|seg)\b)?/gi, m, l = [], vistos = {};
+    var uni = function (u) { u = u.toLowerCase(); return u.charAt(0) === 'h' ? 3600 : (u.charAt(0) === 'm' ? 60 : 1); };
+    while ((m = re.exec(t))) {
+      var s = +m[1] * uni(m[2]) + (m[3] ? +m[3] * uni(m[4]) : 0);
+      if (s >= 30 && !vistos[s]) { vistos[s] = true; l.push({ s: s, texto: m[0].replace(/\s+/g, ' ') }); }
+    }
+    return l;
+  }
+  function mmss(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return (h ? h + ':' + dos(m) : m) + ':' + dos(x);
+  }
+  function temporizadores(paso) {
+    var l = duraciones(paso), h = '';
+    if (E.temp && E.temp.fin > ahoraMs()) h += vTemp(true); // en el modo cocina va dentro del paso, sin tapar los botones
+    l.forEach(function (d) {
+      var enMarcha = E.temp && E.temp.s === d.s && E.temp.p === E.paso + 1;
+      if (enMarcha) return;
+      h += '<button type="button" class="sec temp-b' + (enMarcha ? ' activo' : '') + '" data-accion="temp" data-s="' + d.s + '" data-t="' + esc(d.texto) + '"' + (enMarcha ? ' disabled' : '') + '>' +
+        I.reloj + (enMarcha ? 'En marcha' : 'Temporizador ' + esc(d.texto)) + '</button>';
+    });
+    return h ? '<div class="temps">' + h + '</div>' : '';
+  }
+  function guardarTemp() { guardar('dc_temp', E.temp ? JSON.stringify({ fin: E.temp.fin, s: E.temp.s, t: E.temp.t, r: E.temp.r, p: E.temp.p }) : null); }
+  function vTemp(enLinea) {
+    var x = E.temp, resta = x.fin - ahoraMs();
+    if (resta <= 0) {
+      return '<div class="modal-fondo temp-fondo" data-accion="nada"><div class="modal temp-modal" role="alertdialog" aria-label="Temporizador terminado">' +
+        '<div class="temp-grande">¡Tiempo!</div><p>' + esc(x.t) + (x.r ? ' · ' + esc(x.r) : '') + (x.p ? ' · paso ' + x.p : '') + '</p>' +
+        '<div class="temp-acciones"><button type="button" class="sec grande" data-accion="temp-mas">+1 min</button>' +
+        '<button type="button" class="principal grande" data-accion="temp-parar">Parar</button></div></div></div>';
+    }
+    return '<div class="temp-pill' + (enLinea ? ' en-linea' : '') + '" role="timer">' + I.reloj + '<b id="temp-resta">' + mmss(resta) + '</b><span class="temp-que">' + esc(x.t) + (x.p ? ' · paso ' + x.p : '') + '</span>' +
+      '<button type="button" class="sec" data-accion="temp-mas">+1 min</button><button type="button" class="sec" data-accion="temp-parar">Quitar</button></div>';
+  }
+  function segundo() {
+    if (!E.temp) return;
+    var resta = E.temp.fin - ahoraMs();
+    if (resta > 0) { var el = $('temp-resta'); if (el) el.innerHTML = mmss(resta); return; }
+    if (!E.temp.sonando) {
+      E.temp.sonando = ahoraMs();
+      E.ultimoToque = ahoraMs();
+      try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { }
+      if (E.vista === 'fotos' || E.vista === 'noche') E.vista = E.recetaFila ? 'cocina' : 'inicio';
+      pintar();
+    }
+    if (ahoraMs() - E.temp.sonando < 3 * 60000) {
+      pitido();
+      try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) { }
+    }
+  }
+
   function cambiarEstado(hoja, f, nuevo) {
     if (!f || !f.fila) return;
     var antes = f.Estado;
@@ -323,7 +478,7 @@
     E.recien[hoja + f.fila] = true;
     E.enVuelo++;
     pintar();
-    llamar({ tipo: 'estado', hoja: hoja, fila: f.fila, estado: nuevo, a: a }, function () {
+    escribirPuente({ tipo: 'estado', hoja: hoja, fila: f.fila, estado: nuevo, a: a }, function () {
       E.enVuelo--;
     }, function (err) {
       E.enVuelo--;
@@ -337,7 +492,7 @@
     if (temporal) { temporal.fila = null; temporal.temporal = true; E.datos[hoja.toLowerCase()].push(temporal); }
     E.enVuelo++;
     pintar();
-    llamar({ tipo: 'nueva', hoja: hoja, valores: valores }, function () {
+    escribirPuente({ tipo: 'nueva', hoja: hoja, valores: valores }, function () {
       E.enVuelo--;
       aviso(textoOk);
       cargar();
@@ -609,8 +764,9 @@
   }
 
   function estadoSync() {
-    if (E.error) return '<span class="sync mal"><i></i>Sin conexión · datos de las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + ' · reintentando</span>';
+    if (E.error) return '<span class="sync mal"><i></i>Sin conexión · datos de las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + ' · reintentando' + (E.cola && E.cola.length ? ' · ' + E.cola.length + (E.cola.length === 1 ? ' cambio' : ' cambios') + ' sin enviar' : '') + '</span>';
     if (E.enVuelo) return '<span class="sync"><i class="amarillo"></i>Guardando…</span>';
+    if (E.cola && E.cola.length) return '<span class="sync pendiente"><i></i>' + E.cola.length + (E.cola.length === 1 ? ' cambio' : ' cambios') + ' sin enviar: se mandarán al volver la conexión</span>';
     return '<span class="sync"><i></i>Hoja sincronizada a las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + '</span>';
   }
 
@@ -949,7 +1105,7 @@
     r.Favorita = nuevo;
     E.enVuelo++;
     pintar();
-    llamar({ tipo: 'campo', hoja: 'Recetas', fila: r.fila, a: r.Nombre, columna: 'Favorita', valor: nuevo }, function () {
+    escribirPuente({ tipo: 'campo', hoja: 'Recetas', fila: r.fila, a: r.Nombre, columna: 'Favorita', valor: nuevo }, function () {
       E.enVuelo--;
       aviso(nuevo === 'Sí' ? 'Añadida a favoritas' : 'Quitada de favoritas');
     }, function (err) {
@@ -967,7 +1123,7 @@
       r.Estado = estado;
       E.enVuelo++;
       pintar();
-      llamar({ tipo: 'estado', hoja: 'Recetas', fila: r.fila, estado: estado, a: r.Nombre }, function () { E.enVuelo--; ok(); }, function (err) {
+      escribirPuente({ tipo: 'estado', hoja: 'Recetas', fila: r.fila, estado: estado, a: r.Nombre }, function () { E.enVuelo--; ok(); }, function (err) {
         E.enVuelo--;
         r.Estado = estado === 'Archivada' ? 'Activa' : 'Archivada';
         aviso('No se ha guardado: ' + err);
@@ -1010,7 +1166,7 @@
       h += '<div class="paso-cab"><span>Paso ' + (E.paso + 1) + ' de ' + pasos.length + '</span>' +
         (hayAvance() ? '<button type="button" class="sec reiniciar" data-accion="reiniciar-receta">Empezar de nuevo</button>' : '') + '</div><div class="barras">';
       for (var i = 0; i < pasos.length; i++) h += '<i class="' + (i <= E.paso ? 'on' : '') + '"></i>';
-      h += '</div><p class="paso-texto">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')).replace(/(\d) (%|g\b|min\b|seg\b)/g, '$1&nbsp;$2') + '</p>' + reparto(pasos[E.paso]) +
+      h += '</div><p class="paso-texto">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')).replace(/(\d) (%|g\b|min\b|seg\b)/g, '$1&nbsp;$2') + '</p>' + reparto(pasos[E.paso]) + temporizadores(pasos[E.paso]) +
         '<div class="paso-botones"><button type="button" class="sec grande" data-accion="paso-ant"' + (E.paso === 0 ? ' disabled' : '') + '>' + I.izqG + 'Anterior</button>' +
         '<button type="button" class="principal grande" data-accion="paso-sig">' + (E.paso === pasos.length - 1 ? 'Terminado' : 'Siguiente') + I.derG + '</button></div>';
     } else {
@@ -1227,7 +1383,7 @@
     for (k in valores) fila[k] = valores[k];
     E.enVuelo++;
     pintar();
-    llamar({ tipo: 'dia', hoja: hoja, fecha: fechaTxt, valores: valores }, function () {
+    escribirPuente({ tipo: 'dia', hoja: hoja, fecha: fechaTxt, valores: valores }, function () {
       E.enVuelo--;
       aviso(textoOk);
       cargar();
@@ -1375,7 +1531,7 @@
     }
     E.diaPintado = claveDia(hoy());
     app.innerHTML = (VISTAS[E.vista] || vInicio)() + (E.modal && E.vista !== 'fotos' && E.vista !== 'noche' ? vModal() : '') +
-      (E.calcAbierta && (E.vista === 'recetas' || E.vista === 'cocina') ? vCalc() : '');
+      (E.calcAbierta && (E.vista === 'recetas' || E.vista === 'cocina') ? vCalc() : '') + (E.temp && (E.vista !== 'cocina' || E.temp.fin <= ahoraMs()) ? vTemp() : '');
     if (E.enfocar && $('nuevo-producto')) { E.enfocar = false; try { $('nuevo-producto').focus(); } catch (e) { } }
   }
 
@@ -1464,6 +1620,16 @@
       E.modal = null;
       if (fd) escribirDia('Abuelos', fd, { 'Duerme': v }, v ? v + ' duerme esa noche' : 'Quitado');
       else pintar();
+    } else if (a === 'temp') {
+      desbloquearAudio();
+      var rT = buscarFila('recetas', E.recetaFila);
+      E.temp = { fin: ahoraMs() + (+el.getAttribute('data-s')) * 1000, s: +el.getAttribute('data-s'), t: el.getAttribute('data-t'), r: rT ? rT.Nombre : '', p: E.paso + 1 };
+      guardarTemp(); pintar();
+    } else if (a === 'temp-mas') {
+      desbloquearAudio();
+      if (E.temp) { E.temp.fin = Math.max(E.temp.fin, ahoraMs()) + 60000; E.temp.sonando = 0; guardarTemp(); pintar(); }
+    } else if (a === 'temp-parar') {
+      E.temp = null; guardarTemp(); pintar();
     } else if (a === 'abrir-calc') {
       E.calcAbierta = true; pintar();
     } else if (a === 'cerrar-calc') {
@@ -1586,7 +1752,8 @@
     if (E.datos && E.diaPintado && E.diaPintado !== claveDia(hoy())) pintar();
     if (E.pendiente) pintar();
     if (!E.datos || !leer('dc_clave') || modo() !== 'marco') return;
-    if (E.vista === 'cocina' || E.vista === 'ajustes') return;
+    if (E.cola.length && ahoraMs() - (E.intentoCola || 0) > 30000) vaciarCola();
+    if (E.vista === 'cocina' || E.vista === 'ajustes' || E.temp) return;
     var quieto = ahoraMs() - E.ultimoToque, noche = esNoche();
     if (noche) {
       if (E.vista !== 'noche' && quieto > NOCHE_TRAS) ir('noche');
@@ -1627,7 +1794,7 @@
       var v = limpiar(x.responseText);
       if (!v || v === VERSION) return;
       var act = document.activeElement;
-      if (E.vista === 'cocina' || (act && /^(INPUT|SELECT|TEXTAREA)$/.test(act.tagName))) return;
+      if (E.vista === 'cocina' || E.temp || E.cola.length || (act && /^(INPUT|SELECT|TEXTAREA)$/.test(act.tagName))) return;
       window.location.replace(window.location.pathname + '?v=' + encodeURIComponent(v));
     };
     x.send();
@@ -1635,10 +1802,12 @@
 
   function iniciar() {
     leerHash();
+    E.cola = leerCola();
+    try { var tg = JSON.parse(leer('dc_temp') || 'null'); if (tg && tg.fin > ahoraMs() - 3 * 60000) E.temp = tg; } catch (e) { }
     // Arranca con los últimos datos guardados en este aparato, por si aún no hay conexión.
     try {
       var guardados = window.localStorage.getItem('dc_datos'), hora = +window.localStorage.getItem('dc_datos_hora');
-      if (guardados && leer('dc_clave')) { E.datos = JSON.parse(guardados); E.ultimaCarga = hora ? new Date(hora) : null; prepararFotos(); }
+      if (guardados && leer('dc_clave')) { E.datos = JSON.parse(guardados); E.ultimaCarga = hora ? new Date(hora) : null; aplicarCola(); prepararFotos(); }
     } catch (e) { }
     document.addEventListener('click', alPulsar, false);
     document.addEventListener('touchstart', function () { E.ultimoToque = ahoraMs(); }, false);
@@ -1693,7 +1862,8 @@
     setInterval(cargar, CADA_DATOS);
     setInterval(buscarVersion, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) buscarVersion(); }, false);
-    window.addEventListener('online', function () { cargar(); buscarVersion(); }, false);
+    window.addEventListener('online', function () { vaciarCola(); cargar(); buscarVersion(); }, false);
+    setInterval(segundo, 1000);
     setInterval(function () { if (E.datos) cargarTiempo(); }, CADA_TIEMPO);
   }
 
