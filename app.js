@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '10'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '11'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -21,7 +21,10 @@
   var PARA = ['Javi', 'Rocío', 'Los dos'];
   var QUIENES = ['Javi', 'Rocío', 'Pantalla'];
   var CATEGORIAS = ['Fruta y verdura', 'Carne y pescado', 'Lácteos y huevos', 'Panadería', 'Despensa',
-    'Congelados', 'Bebidas', 'Limpieza', 'Higiene', 'Otros'];
+    'Congelados', 'Bebidas', 'Limpieza', 'Higiene', 'Niñas', 'Gato', 'Otros'];
+  var TIPOS_JAVI = ['Teletrabajo', 'Vacaciones', 'Festivo', 'Libre'];
+  var PARA_RECETA = ['Rocío y Javi', 'Alba y Alejandra', 'Todos'];
+  var DOCE_HORAS = 12 * 60 * 60 * 1000; // el avance de una receta se recuerda 12 horas
   var TURNOS = { 'Mañana': [1, 0, 0], 'Doblete': [1, 1, 0], 'Guardia': [1, 1, 1], 'Retén': [1, 0, 0] };
   var TURNO_LARGO = { 'Mañana': 'de mañana', 'Doblete': 'de doblete (mañana y tarde)', 'Guardia': 'de guardia (mañana, tarde y noche)', 'Retén': 'de retén (día rosa)' };
   var DOS_HORAS = 2 * 60 * 60 * 1000; // lo tachado se sigue viendo 2 horas en todos los aparatos
@@ -32,6 +35,8 @@
 
   // Palabras para adivinar la categoría de un producto nuevo (el orden importa).
   var PISTAS = [
+    ['Niñas', ['pañal', 'toallita', 'potito', 'sorbelet', 'biberón', 'biberon', 'chupete', 'papilla', 'tetina', 'niñas', 'bebé', 'bebe ']],
+    ['Gato', ['gato', 'arenero', 'arena', 'pienso', 'simba', 'rascador']],
     ['Despensa', ['tomate frito', 'atún', 'arroz', 'pasta', 'macarr', 'espagueti', 'aceite', 'sal ', 'azúcar', 'harina',
       'garbanzo', 'lenteja', 'alubia', 'café', 'cacao', 'galleta', 'cereal', 'vinagre', 'especia', 'caldo', 'conserva', 'mermelada']],
     ['Congelados', ['congelad', 'helado', 'guisante', 'pizza']],
@@ -46,7 +51,7 @@
     ['Limpieza', ['lavavajillas', 'detergente', 'lejía', 'lejia', 'friegasuelos', 'basura', 'estropajo', 'papel de cocina',
       'suavizante', 'limpia', 'bayeta']],
     ['Higiene', ['champú', 'champu', 'gel', 'pasta de dientes', 'dientes', 'desodorante', 'papel higiénico', 'papel higienico',
-      'compresa', 'cepillo', 'crema', 'pañal', 'toallita']]
+      'compresa', 'cepillo', 'crema']]
   ];
 
   // ---------- Estado ----------
@@ -55,7 +60,7 @@
     datos: null, vista: 'inicio', error: null, cargando: false, enVuelo: 0, ultimaCarga: null,
     tiempo: null, ultimoToque: ahoraMs(), diaPintado: '',
     recien: {}, verComprados: false, verHechas: false, catTocada: false,
-    recetaFila: null, paso: 0, ingredientes: {},
+    recetaFila: null, paso: 0, ingredientes: {}, filtroRec: {},
     fotoIdx: 0, fotoActual: null, fotoCache: {}, fotoOrden: [], fotoCambio: 0
   };
   var memoria = {};
@@ -125,6 +130,8 @@
   function norm(t) { return limpiar(t).toLowerCase(); }
   function reciente(f) { return !!f._cierre && ahoraMs() - f._cierre < DOS_HORAS; }
   function puenteNuevo() { return !!(E.datos && E.datos.version >= 3); }
+  function puenteV(n) { return !!(E.datos && E.datos.version >= n); }
+  function clave(h) { return h.toLowerCase().replace(/ /g, '_'); } // «Trabajo Javi» → trabajo_javi
   function filas(n) { return (E.datos && E.datos[n]) || []; }
 
   function eventosDe(d) {
@@ -170,6 +177,32 @@
   function faltaAbuela(d) {
     return (turnoDe(d) === 'Guardia' || turnoDe(sumar(d, 1)) === 'Guardia') && !abuelosDe(d).duerme;
   }
+
+  function esFinde(d) { return d.getDay() === 0 || d.getDay() === 6; }
+  // Trabajo de Javi: lo apuntado en «Trabajo Javi»; sin nada apuntado, de lunes a viernes es oficina.
+  function trabajoDe(d) {
+    var r = null;
+    filas('trabajo_javi').forEach(function (f) {
+      if (f.Estado !== 'Cancelado' && f.Tipo && mismoDia(fecha(f.Fecha), d)) r = { tipo: f.Tipo, nota: f.Notas || '' };
+    });
+    return r || (esFinde(d) ? null : { tipo: 'Oficina', nota: '' });
+  }
+  function javiTrabaja(d) { var t = trabajoDe(d); return !!t && (t.tipo === 'Oficina' || t.tipo === 'Teletrabajo'); }
+  function teletrabaja(d) { var t = trabajoDe(d); return !!t && t.tipo === 'Teletrabajo'; }
+  function postGuardia(d) { return turnoDe(sumar(d, -1)) === 'Guardia'; }
+  // Hacen falta abuelos el día después de una guardia (Rocío duerme), también en finde o festivo,
+  // y cuando Javi trabaja y Rocío también (el retén cuenta).
+  function hacenFaltaAbuelos(d) { return postGuardia(d) || (javiTrabaja(d) && !!turnoDe(d)); }
+  // Hueco para apuntarlos: cualquier día que Javi trabaja, o cuando hacen falta.
+  function huecoAbuelos(d) { return hacenFaltaAbuelos(d) || javiTrabaja(d); }
+  function faltanAbuelos(d) { return hacenFaltaAbuelos(d) && !abuelosDe(d).vienen; }
+  function motivoAbuelos(d) {
+    if (postGuardia(d)) return 'Rocío vuelve de guardia y duerme';
+    var t = turnoDe(d);
+    return t ? 'Rocío tiene ' + (t === 'Retén' ? 'retén' : t.toLowerCase()) + ' y Javi trabaja' : '';
+  }
+  function iconoJavi(tipo) { return tipo === 'Teletrabajo' ? I.casaP : (tipo === 'Vacaciones' ? I.solP : (tipo === 'Festivo' ? I.banderaP : I.libreP)); }
+  function textoJavi(tj) { return tj.tipo === 'Festivo' ? 'Festivo' + (tj.nota ? ' · ' + tj.nota : '') : 'Javi · ' + tj.tipo; }
 
   function compraVisible() {
     return filas('compra').filter(function (f) {
@@ -458,6 +491,13 @@
     mas: svg('<path d="M12 5v14M5 12h14"/>', 22, 2.4),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 18, 3),
     rueda: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    casaP: svg('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', 15, 2.4),
+    solP: svg('<circle cx="12" cy="12" r="4"/>' + RAYOS, 15, 2.4),
+    banderaP: svg('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>', 15, 2.4),
+    libreP: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>', 15, 2.4),
+    abuelosP: svg('<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>', 15, 2.2),
+    estrella: svg('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>', 24, 2),
+    archivo: svg('<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>', 20, 2),
     calc: svg('<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/>'),
     reloj: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'),
     cama: svg('<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 21v-3M21 21v-3M7 10V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/>', 26, 1.8)
@@ -490,7 +530,10 @@
   function chipsDia(d) {
     var h = '', t = turnoDe(d), a = abuelosDe(d);
     if (t) h += '<span class="chip chip-turno' + (t === 'Retén' ? ' reten' : '') + '">Rocío · ' + esc(t) + segs(t) + '</span>';
-    if (a.vienen) h += '<span class="chip" style="background:' + esc(color(a.vienen)) + ';color:#fff">' + esc(a.vienen) + '</span>';
+    var tj = trabajoDe(d);
+    if (tj && tj.tipo !== 'Oficina') h += '<span class="chip chip-javi' + (tj.tipo === 'Festivo' ? ' festivo' : '') + '">' + iconoJavi(tj.tipo) + esc(textoJavi(tj)) + '</span>';
+    if (a.vienen) h += '<span class="chip" style="background:' + esc(color(a.vienen)) + ';color:#fff">' + esc(a.vienen) + (teletrabaja(d) ? ' · ½ h más tarde' : '') + '</span>';
+    else if (huecoAbuelos(d) && entre(hoy(), d) >= 0) h += '<button type="button" class="chip chip-vienen' + (faltanAbuelos(d) ? ' urge' : '') + '" data-accion="vienen" data-fecha="' + textoFecha(d) + '">' + I.abuelosP + (faltanAbuelos(d) ? 'Faltan abuelos' : '¿Vienen abuelos?') + '</button>';
     if (a.duerme) h += '<button type="button" class="chip chip-duerme" data-accion="duerme" data-fecha="' + textoFecha(d) + '">' + I.lunaP + 'Duerme ' + esc(a.duerme) + '</button>';
     else if (faltaAbuela(d)) h += '<button type="button" class="chip chip-falta" data-accion="duerme" data-fecha="' + textoFecha(d) + '">' + I.lunaP + '¿Quién duerme?</button>';
     return h;
@@ -664,9 +707,10 @@
     h += '<button type="button" class="tarjeta enlace columna" data-ir="calendario"><span class="t-fila"><b>Abuelos ' + (finde ? 'la semana que viene' : 'esta semana') + '</b>' + I.der + '</span><span class="semana">';
     var l = lunesUtil();
     for (var i = 0; i < 5; i++) {
-      var d = sumar(l, i), a = abuelosDe(d);
-      h += '<span class="sem-dia" style="' + (a.vienen ? 'background:' + esc(color(a.vienen)) + ';color:#fff' : '') + '"><b>' + DIAS_CORTOS[d.getDay()] + ' ' + d.getDate() +
-        '</b><span>' + esc(a.vienen ? a.vienen.replace('Abuelos ', '') : '—') + '</span></span>';
+      var d = sumar(l, i), a = abuelosDe(d), tjd = trabajoDe(d), falta = !a.vienen && entre(hoy(), d) >= 0 && faltanAbuelos(d);
+      var txt = a.vienen ? a.vienen.replace('Abuelos ', '') : (falta ? 'Faltan' : (tjd && tjd.tipo === 'Festivo' ? 'Festivo' : (tjd && tjd.tipo === 'Vacaciones' ? 'Vacac.' : '—')));
+      h += '<span class="sem-dia' + (falta ? ' sem-falta' : '') + '" style="' + (a.vienen ? 'background:' + esc(color(a.vienen)) + ';color:#fff' : '') + '"><b>' + DIAS_CORTOS[d.getDay()] + ' ' + d.getDate() +
+        '</b><span>' + esc(txt) + '</span></span>';
     }
     h += '</span></button>';
 
@@ -764,8 +808,12 @@
     var t = turnoDe(d), a = abuelosDe(d), ev = eventosDe(d), marco = modo() === 'marco';
     var esHoy = mismoDia(d, hoy()), pasado = entre(hoy(), d) < 0, finde = d.getDay() === 0 || d.getDay() === 6;
     var etiqueta = esHoy ? 'Hoy' : (marco ? (d.getDate() === 1 ? MESES[d.getMonth()] : '') : DIAS[d.getDay()] + ' · ' + MESES[d.getMonth()]);
-    var h = '<div class="celda' + (finde ? ' finde' : '') + (esHoy ? ' hoy' : '') + (pasado ? ' pasado' : '') + '" data-accion="dia" data-fecha="' + textoFecha(d) + '"><div class="celda-num"><b>' + d.getDate() + '</b><span>' + esc(etiqueta) + '</span>' +
-      (a.vienen ? '<span class="vienen-c" style="background:' + esc(color(a.vienen)) + '">' + esc(a.vienen.replace('Abuelos ', '')) + '</span>' : '') + '</div>';
+    var tjc = trabajoDe(d), libre = finde || (tjc && tjc.tipo === 'Festivo');
+    var h = '<div class="celda' + (libre ? ' finde' : '') + (esHoy ? ' hoy' : '') + (pasado ? ' pasado' : '') + '" data-accion="dia" data-fecha="' + textoFecha(d) + '"><div class="celda-num"><b>' + d.getDate() + '</b><span>' + esc(etiqueta) + '</span>' +
+      (a.vienen ? '<span class="vienen-c" style="background:' + esc(color(a.vienen)) + '">' + esc(a.vienen.replace('Abuelos ', '')) + '</span>' :
+        (!pasado && huecoAbuelos(d) ? '<button type="button" class="vienen-hueco' + (faltanAbuelos(d) ? ' urge' : '') + '" data-accion="vienen" data-fecha="' + textoFecha(d) + '">' + (faltanAbuelos(d) ? 'Faltan abuelos' : '¿Abuelos?') + '</button>' : '')) + '</div>';
+    var tj = trabajoDe(d);
+    if (tj && tj.tipo !== 'Oficina') h += '<div class="javi-c' + (tj.tipo === 'Festivo' ? ' festivo' : '') + '">' + iconoJavi(tj.tipo) + '<span>' + esc(textoJavi(tj)) + '</span></div>';
     if (t) {
       h += '<div class="turno-c"><span>Rocío · ' + esc(t) + '</span><span class="mtn' + (t === 'Retén' ? ' reten' : '') + '">';
       ['M', 'T', 'N'].forEach(function (l, k) { h += '<i class="' + (TURNOS[t][k] ? 'on' : '') + '">' + l + '</i>'; });
@@ -794,7 +842,8 @@
       '<span class="ley"><i class="cuadro" style="background:' + esc(color('Abuelos Lirio')) + '"></i>Abuelos Lirio</span>' +
       '<span class="ley"><i class="cuadro" style="background:' + esc(color('Abuelos Cerezo')) + '"></i>Abuelos Cerezo</span>' +
       '<span class="ley"><i class="cuadro" style="background:#1E3A5F"></i>Duerme en casa</span>' +
-      '<span class="ley"><i class="cuadro" style="background:#212121"></i>Turno de Rocío (M · T · N)</span></div>';
+      '<span class="ley"><i class="cuadro" style="background:#212121"></i>Turno de Rocío (M · T · N)</span>' +
+      '<span class="ley">' + I.casaP + 'Teletrabajo</span><span class="ley">' + I.solP + 'Vacaciones</span></div>';
     var h = barra('Calendario', sub, modo() === 'marco' ? botones : '') + ley;
     if (modo() === 'marco') {
       h += '<div class="semana-cab">';
@@ -817,16 +866,119 @@
     return envolver(h, 'calendario');
   }
 
-  function vRecetas() {
-    var l = recetas();
-    var h = barra('Recetas', l.length ? 'Toca una para cocinar' : '', botonCalc()) + '<div class="recetas">';
-    if (!l.length) h += '<div class="nada grande">Todavía no hay recetas. Díselo a Claude con «casa receta …» y aparecerán aquí.</div>';
-    l.forEach(function (r) {
-      var meta = [r.Tipo, r.Raciones ? r.Raciones + ' raciones' : '', r.Minutos ? r.Minutos + ' min' : ''].filter(function (x) { return x; }).join(' · ');
-      h += '<button type="button" class="receta" data-accion="receta" data-fila="' + r.fila + '"><b>' + esc(r.Nombre) + (r.Favorita === 'Sí' ? ' <span class="fav">★</span>' : '') +
-        '</b><span class="sub">' + esc(meta) + '</span></button>';
+  // ---------- Recetas: lista con filtros, favoritas y avance guardado ----------
+  function recetasFiltradas() {
+    var f = E.filtroRec || {}, b = norm(f.buscar || '');
+    var l = recetas().filter(function (r) {
+      if (f.fav && r.Favorita !== 'Sí') return false;
+      if (f.para && r.Para !== f.para && r.Para !== 'Todos') return false;
+      if (f.tipo && r.Tipo !== f.tipo) return false;
+      if (b && norm(r.Nombre).indexOf(b) < 0) return false;
+      return true;
     });
-    return envolver(h + '</div>', 'recetas');
+    l.sort(function (a, c) {
+      var x = a.Favorita === 'Sí' ? 0 : 1, y = c.Favorita === 'Sí' ? 0 : 1;
+      return x !== y ? x - y : String(a.Nombre).localeCompare(String(c.Nombre));
+    });
+    return l;
+  }
+  function metaReceta(r) {
+    return [r.Tipo, r.Raciones ? r.Raciones + ' raciones' : '', r.Minutos ? r.Minutos + ' min' : ''].filter(function (x) { return x; }).join(' · ');
+  }
+  function colorPara(p) { return p === 'Alba y Alejandra' ? color('Niñas') : (p === 'Todos' ? color('Todos') : color('Rocío')); }
+  function listaRecetas() {
+    var l = recetasFiltradas(), h = '';
+    if (!l.length) return '<div class="nada grande">' + (recetas().length ? 'Ninguna receta con estos filtros.' : 'Todavía no hay recetas. Díselo a Claude con «casa receta …» y aparecerán aquí.') + '</div>';
+    l.forEach(function (r) {
+      var av = avanceDe(r), fav = r.Favorita === 'Sí';
+      h += '<div class="receta"><button type="button" class="receta-abrir" data-accion="receta" data-fila="' + r.fila + '"><b>' + esc(r.Nombre) + '</b>' +
+        (r.Para ? '<span class="para"><i class="punto" style="background:' + esc(colorPara(r.Para)) + '"></i>Para ' + esc(r.Para) + '</span>' : '') +
+        '<span class="sub">' + esc(metaReceta(r)) + '</span>' +
+        (av ? '<span class="seguir">Vas por el paso ' + (av.p + 1) + '</span>' : '') + '</button>' +
+        '<button type="button" class="fav-b' + (fav ? ' on' : '') + '" data-accion="fav" data-fila="' + r.fila + '" aria-label="' + (fav ? 'Quitar de favoritas' : 'Marcar como favorita') + '">' + I.estrella + '</button></div>';
+    });
+    return h;
+  }
+  function chipFiltro(tipo, valor, texto, activo) {
+    return '<button type="button" class="filtro' + (activo ? ' activo' : '') + '" data-accion="filtro-rec" data-tipo="' + tipo + '" data-valor="' + esc(valor) + '">' + texto + '</button>';
+  }
+  function vRecetas() {
+    var todas = recetas(), f = E.filtroRec || (E.filtroRec = {}), tipos = [];
+    todas.forEach(function (r) { if (r.Tipo && tipos.indexOf(r.Tipo) < 0) tipos.push(r.Tipo); });
+    var h = barra('Recetas', todas.length ? 'Toca una para cocinar' : '', botonCalc()) + '<div class="recetas-cuerpo">';
+    if (todas.length) {
+      h += '<div class="filtros">' + chipFiltro('todas', '', 'Todas', !f.fav && !f.para && !f.tipo) + chipFiltro('fav', '', '★ Favoritas', !!f.fav);
+      PARA_RECETA.forEach(function (p) { h += chipFiltro('para', p, p === 'Todos' ? 'Para todos' : esc(p), f.para === p); });
+      if (tipos.length > 1) tipos.forEach(function (t) { h += chipFiltro('tipo', t, esc(t), f.tipo === t); });
+      h += '</div>';
+      if (todas.length > 8) h += '<input id="buscar-receta" class="buscar" type="search" placeholder="Buscar receta…" autocomplete="off" value="' + esc(f.buscar || '') + '">';
+    }
+    return envolver(h + '<div class="recetas" id="lista-recetas">' + listaRecetas() + '</div></div>', 'recetas');
+  }
+
+  function avancesLeer() { try { return JSON.parse(leer('dc_cocina') || '{}') || {}; } catch (e) { return {}; } }
+  function avanceDe(r) {
+    var a = avancesLeer()[r.fila];
+    return a && a.n === r.Nombre && ahoraMs() - a.t < DOCE_HORAS ? a : null;
+  }
+  // Cada aparato recuerda 12 horas por qué paso va cada receta, qué ingredientes ha marcado y el peso del reparto.
+  function guardarAvance() {
+    var r = buscarFila('recetas', E.recetaFila), todos = avancesLeer(), k, marcados = false;
+    if (!r) return;
+    for (k in todos) if (todos.hasOwnProperty(k) && ahoraMs() - todos[k].t >= DOCE_HORAS) delete todos[k];
+    for (k in E.ingredientes) if (E.ingredientes[k]) marcados = true;
+    if (!E.paso && !marcados && !E.pesoReparto) delete todos[r.fila];
+    else todos[r.fila] = { n: r.Nombre, p: E.paso, i: E.ingredientes, w: E.pesoReparto || '', t: ahoraMs() };
+    guardar('dc_cocina', JSON.stringify(todos));
+  }
+  function borrarAvance(fila) {
+    var todos = avancesLeer();
+    delete todos[fila];
+    guardar('dc_cocina', JSON.stringify(todos));
+  }
+  function hayAvance() {
+    if (E.paso || E.pesoReparto) return true;
+    for (var k in E.ingredientes) if (E.ingredientes[k]) return true;
+    return false;
+  }
+  function favorita(fila) {
+    var r = buscarFila('recetas', fila);
+    if (!r) return;
+    if (!puenteV(4)) { aviso('Para marcar favoritas desde aquí hay que actualizar el puente'); return; }
+    var antes = r.Favorita, nuevo = antes === 'Sí' ? 'No' : 'Sí';
+    r.Favorita = nuevo;
+    E.enVuelo++;
+    pintar();
+    llamar({ tipo: 'campo', hoja: 'Recetas', fila: r.fila, a: r.Nombre, columna: 'Favorita', valor: nuevo }, function () {
+      E.enVuelo--;
+      aviso(nuevo === 'Sí' ? 'Añadida a favoritas' : 'Quitada de favoritas');
+    }, function (err) {
+      E.enVuelo--;
+      r.Favorita = antes;
+      aviso('No se ha guardado: ' + err);
+      pintar();
+    });
+  }
+  function archivarReceta() {
+    var r = buscarFila('recetas', E.recetaFila);
+    if (!r) return;
+    if (!puenteV(4)) { aviso('Para archivar desde aquí hay que actualizar el puente'); return; }
+    var estadoR = function (estado, ok) {
+      r.Estado = estado;
+      E.enVuelo++;
+      pintar();
+      llamar({ tipo: 'estado', hoja: 'Recetas', fila: r.fila, estado: estado, a: r.Nombre }, function () { E.enVuelo--; ok(); }, function (err) {
+        E.enVuelo--;
+        r.Estado = estado === 'Archivada' ? 'Activa' : 'Archivada';
+        aviso('No se ha guardado: ' + err);
+        pintar();
+      });
+    };
+    borrarAvance(r.fila);
+    E.vista = 'recetas';
+    estadoR('Archivada', function () {
+      aviso(r.Nombre + ' archivada', function () { estadoR('Activa', function () { aviso('Recuperada'); }); });
+    });
   }
 
   function vCocina() {
@@ -835,8 +987,9 @@
     if (!r) { E.vista = 'recetas'; return vRecetas(); }
     var ings = lineas(r.Ingredientes).map(sinGuion), pasos = lineas(r.Pasos), notas = lineas(r.Notas).map(sinGuion);
     if (E.paso >= pasos.length) E.paso = Math.max(0, pasos.length - 1);
-    var meta = [r.Tipo, r.Raciones ? r.Raciones + ' raciones' : '', r.Minutos ? r.Minutos + ' min' : ''].filter(function (x) { return x; }).join(' · ');
-    var h = (modo() === 'marco' ? barra(esc(r.Nombre), esc(meta), botonCalc()).replace('data-ir="inicio">' + I.izq + 'Inicio', 'data-ir="recetas">' + I.izq + 'Recetas') : barra(esc(r.Nombre), esc(meta), botonCalc()));
+    var meta = (r.Para ? 'Para ' + r.Para + ' · ' : '') + metaReceta(r), fav = r.Favorita === 'Sí';
+    var dcha = '<button type="button" class="sec fav-c' + (fav ? ' on' : '') + '" data-accion="fav" data-fila="' + r.fila + '" aria-label="Favorita">' + I.estrella + '</button>' + botonCalc();
+    var h = (modo() === 'marco' ? barra(esc(r.Nombre), esc(meta), dcha).replace('data-ir="inicio">' + I.izq + 'Inicio', 'data-ir="recetas">' + I.izq + 'Recetas') : barra(esc(r.Nombre), esc(meta), dcha));
     h += '<div class="cocina"><section class="panel ings"><div class="panel-cab"><h2>Ingredientes</h2><span class="sub">Toca para marcar</span></div><div class="lista">';
     ings.forEach(function (x, i) {
       if (esSeccion(x)) { h += tituloSeccion(x); return; }
@@ -851,9 +1004,11 @@
       notas.forEach(function (x) { h += esSeccion(x) ? tituloSeccion(x) : '<p>' + esc(x) + '</p>'; });
       h += '</div>';
     }
+    h += '<button type="button" class="sec archivar" data-accion="archivar">' + I.archivo + 'Archivar receta</button>';
     h += '</div></section><section class="panel paso">';
     if (pasos.length) {
-      h += '<div class="paso-cab">Paso ' + (E.paso + 1) + ' de ' + pasos.length + '</div><div class="barras">';
+      h += '<div class="paso-cab"><span>Paso ' + (E.paso + 1) + ' de ' + pasos.length + '</span>' +
+        (hayAvance() ? '<button type="button" class="sec reiniciar" data-accion="reiniciar-receta">Empezar de nuevo</button>' : '') + '</div><div class="barras">';
       for (var i = 0; i < pasos.length; i++) h += '<i class="' + (i <= E.paso ? 'on' : '') + '"></i>';
       h += '</div><p class="paso-texto">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')).replace(/(\d) (%|g\b|min\b|seg\b)/g, '$1&nbsp;$2') + '</p>' + reparto(pasos[E.paso]) +
         '<div class="paso-botones"><button type="button" class="sec grande" data-accion="paso-ant"' + (E.paso === 0 ? ' disabled' : '') + '>' + I.izqG + 'Anterior</button>' +
@@ -1063,8 +1218,8 @@
 
   // Turno, abuelos o quién duerme de un día (pestañas Turnos y Abuelos), con cambio inmediato en pantalla.
   function escribirDia(hoja, fechaTxt, valores, textoOk) {
-    if (!puenteNuevo()) { aviso('Para cambiar esto desde aquí hay que actualizar el puente'); return; }
-    var lista = E.datos[hoja.toLowerCase()] || (E.datos[hoja.toLowerCase()] = []), fila = null;
+    if (!puenteNuevo() || (hoja === 'Trabajo Javi' && !puenteV(4))) { aviso('Para cambiar esto desde aquí hay que actualizar el puente'); return; }
+    var lista = E.datos[clave(hoja)] || (E.datos[clave(hoja)] = []), fila = null;
     lista.forEach(function (f) { if (f.Fecha === fechaTxt && f.Estado !== 'Cancelado') fila = f; });
     var antes = null, k;
     if (fila) { antes = {}; for (k in valores) antes[k] = fila[k]; }
@@ -1088,9 +1243,15 @@
   function avisos() {
     var r = [], h = hoy(), m = sumar(h, 1), tm = turnoDe(m), am = abuelosDe(m), w = E.tiempo && E.tiempo.daily;
     if (new Date().getHours() >= 12 && faltaAbuela(h)) r.push({ t: 'Esta noche falta abuela para dormir', fecha: textoFecha(h), duerme: true });
+    if (faltanAbuelos(m)) r.push({ t: 'Mañana faltan abuelos: ' + motivoAbuelos(m).toLowerCase(), fecha: textoFecha(m), vienen: true });
     if (tm) r.push({ t: 'Mañana Rocío tiene turno ' + TURNO_LARGO[tm], turno: tm });
+    var tjm = trabajoDe(m), yaDicho = tjm && tjm.tipo === 'Teletrabajo' && am.vienen;
+    if (tjm && tjm.tipo === 'Teletrabajo') r.push({ t: 'Mañana Javi teletrabaja' + (am.vienen ? ': ' + am.vienen + ' pueden venir media hora más tarde' : ''), javi: 'Teletrabajo' });
+    else if (tjm && tjm.tipo === 'Vacaciones') r.push({ t: 'Mañana Javi está de vacaciones', javi: 'Vacaciones' });
+    else if (tjm && tjm.tipo === 'Libre') r.push({ t: 'Mañana Javi tiene el día libre', javi: 'Libre' });
+    else if (tjm && tjm.tipo === 'Festivo') r.push({ t: 'Mañana es festivo' + (tjm.nota ? ' (' + tjm.nota + ')' : ''), javi: 'Festivo' });
     if (faltaAbuela(m)) r.push({ t: 'Mañana por la noche falta abuela', fecha: textoFecha(m), duerme: true });
-    if (am.vienen) r.push({ t: 'Mañana vienen ' + am.vienen, color: color(am.vienen) });
+    if (am.vienen && !yaDicho) r.push({ t: 'Mañana vienen ' + am.vienen, color: color(am.vienen) });
     if (w && w.precipitation_probability_max && w.precipitation_probability_max[1] >= 60) r.push({ t: 'Mañana lluvia (' + w.precipitation_probability_max[1] + ' %)', lluvia: true });
     return r;
   }
@@ -1100,19 +1261,32 @@
     if (!l.length) return '';
     var h = '<div class="avisos">';
     l.forEach(function (x) {
-      var ico = x.duerme ? I.lunaP : (x.lluvia ? svg(ICONOS_TIEMPO.lluvia, 18) : (x.color ? '<i class="punto" style="background:' + esc(x.color) + '"></i>' : '<i class="punto" style="background:' + (x.turno === 'Retén' ? '#E91E63' : esc(color('Rocío'))) + '"></i>'));
-      if (x.duerme) h += '<button type="button" class="av av-falta" data-accion="duerme" data-fecha="' + x.fecha + '">' + ico + esc(x.t) + '</button>';
+      var ico = x.duerme ? I.lunaP : x.vienen ? I.abuelosP : x.javi ? iconoJavi(x.javi) : (x.lluvia ? svg(ICONOS_TIEMPO.lluvia, 18) : (x.color ? '<i class="punto" style="background:' + esc(x.color) + '"></i>' : '<i class="punto" style="background:' + (x.turno === 'Retén' ? '#E91E63' : esc(color('Rocío'))) + '"></i>'));
+      if (x.duerme || x.vienen) h += '<button type="button" class="av av-falta" data-accion="' + (x.vienen ? 'vienen' : 'duerme') + '" data-fecha="' + x.fecha + '">' + ico + esc(x.t) + '</button>';
       else h += '<span class="av">' + ico + esc(x.t) + '</span>';
     });
     return h + '</div>';
   }
 
   function vModal() {
+    if (E.modal.tipo === 'vienen') return vModalVienen();
     var d = fecha(E.modal.fecha), a = d ? abuelosDe(d) : { duerme: '' };
     var h = '<div class="modal-fondo" data-accion="cerrar-modal"><div class="modal" data-accion="nada" role="dialog" aria-label="Quién duerme">' +
       '<h2>¿Quién duerme la noche del ' + (d ? DIAS[d.getDay()] + ' ' + d.getDate() : '') + '?</h2><div class="quienes">';
     [['Abuela Rosa', 'Abuela Rosa'], ['Abuela Encarni', 'Abuela Encarni'], ['', 'Nadie']].forEach(function (x) {
       h += '<button type="button" class="opcion' + (a.duerme === x[0] ? ' activo' : '') + '" data-accion="poner-duerme" data-valor="' + esc(x[0]) + '">' + esc(x[1]) + '</button>';
+    });
+    return h + '</div><button type="button" class="sec" data-accion="cerrar-modal">Cancelar</button></div></div>';
+  }
+
+  function vModalVienen() {
+    var d = fecha(E.modal.fecha), a = d ? abuelosDe(d) : { vienen: '' };
+    var nota = d ? motivoAbuelos(d) : '';
+    if (d && teletrabaja(d)) nota += (nota ? '. ' : '') + 'Javi teletrabaja: pueden venir media hora más tarde';
+    var h = '<div class="modal-fondo" data-accion="cerrar-modal"><div class="modal" data-accion="nada" role="dialog" aria-label="Qué abuelos vienen">' +
+      '<h2>¿Qué abuelos vienen el ' + (d ? DIAS[d.getDay()] + ' ' + d.getDate() : '') + '?</h2>' + (nota ? '<p class="nota">' + esc(nota) + '.</p>' : '') + '<div class="quienes">';
+    [['Abuelos Lirio', 'Lirio', 'op-lirio'], ['Abuelos Cerezo', 'Cerezo', 'op-cerezo'], ['', 'Nadie', '']].forEach(function (x) {
+      h += '<button type="button" class="opcion ' + x[2] + (a.vienen === x[0] ? ' activo' : '') + '" data-accion="poner-vienen" data-valor="' + esc(x[0]) + '">' + esc(x[1]) + '</button>';
     });
     return h + '</div><button type="button" class="sec" data-accion="cerrar-modal">Cancelar</button></div></div>';
   }
@@ -1142,7 +1316,11 @@
     h += '<section class="panel dia-sel">';
     if (!puenteNuevo()) h += '<p class="nota">Para cambiar turnos y abuelos desde aquí hay que actualizar el puente.</p>';
     h += selector('Turno de Rocío', 'dia-turno', [['', 'Sin turno'], ['Mañana', 'Mañana'], ['Doblete', 'Doblete'], ['Guardia', 'Guardia'], ['Retén', 'Retén', 'op-reten']], t);
-    h += selector('Abuelos', 'dia-vienen', [['', 'Nadie'], ['Abuelos Lirio', 'Lirio', 'op-lirio'], ['Abuelos Cerezo', 'Cerezo', 'op-cerezo']], a.vienen);
+    var tj = trabajoDe(d), notaAb = hacenFaltaAbuelos(d) ? 'Ese día hacen falta abuelos: ' + motivoAbuelos(d).toLowerCase() + '.' : '';
+    if (teletrabaja(d)) notaAb += (notaAb ? ' ' : '') + 'Javi teletrabaja: pueden venir media hora más tarde.';
+    h += selector('Trabajo de Javi', 'dia-javi', [['', esFinde(d) ? 'No trabaja' : 'Oficina'], ['Teletrabajo', 'Teletrabajo'], ['Vacaciones', 'Vacaciones'], ['Libre', 'Libre'], ['Festivo', 'Festivo']],
+      tj && tj.tipo !== 'Oficina' ? tj.tipo : '', puenteV(4) ? '' : 'Para cambiarlo desde aquí hay que actualizar el puente.');
+    h += selector('Abuelos', 'dia-vienen', [['', 'Nadie'], ['Abuelos Lirio', 'Lirio', 'op-lirio'], ['Abuelos Cerezo', 'Cerezo', 'op-cerezo']], a.vienen, notaAb);
     h += selector('Duerme en casa esa noche', 'dia-duerme', [['', 'Nadie'], ['Abuela Rosa', 'Abuela Rosa'], ['Abuela Encarni', 'Abuela Encarni']], a.duerme,
       faltaAbuela(d) ? 'Esa noche hace falta abuela por la guardia de Rocío.' : '');
     return envolver(h + '</section></div>', 'calendario');
@@ -1243,7 +1421,6 @@
       if (c.Estado === 'Comprado') cambiarEstado('Compra', c, 'Pendiente');
       else {
         cambiarEstado('Compra', c, 'Comprado');
-        aviso(c.Producto + ' tachado', function () { cambiarEstado('Compra', c, 'Pendiente'); });
       }
     } else if (a === 'tarea') {
       var t = buscarFila('tareas', fila);
@@ -1251,7 +1428,6 @@
       if (t.Estado === 'Hecha') cambiarEstado('Tareas', t, 'Pendiente');
       else {
         cambiarEstado('Tareas', t, 'Hecha');
-        aviso('Tarea hecha', function () { cambiarEstado('Tareas', t, 'Pendiente'); });
       }
     } else if (a === 'deshacer') {
       var fn = E.deshacer;
@@ -1275,6 +1451,14 @@
     } else if (a === 'duerme') {
       if (!puenteNuevo()) { aviso('Para apuntarlo desde aquí hay que actualizar el puente'); return; }
       E.modal = { fecha: el.getAttribute('data-fecha') }; pintar();
+    } else if (a === 'vienen') {
+      if (!puenteNuevo()) { aviso('Para apuntarlo desde aquí hay que actualizar el puente'); return; }
+      E.modal = { fecha: el.getAttribute('data-fecha'), tipo: 'vienen' }; pintar();
+    } else if (a === 'poner-vienen') {
+      var fv = E.modal && E.modal.fecha, vv = el.getAttribute('data-valor');
+      E.modal = null;
+      if (fv) escribirDia('Abuelos', fv, { 'Vienen': vv }, vv ? 'Vienen ' + vv : 'Sin abuelos ese día');
+      else pintar();
     } else if (a === 'poner-duerme') {
       var fd = E.modal && E.modal.fecha, v = el.getAttribute('data-valor');
       E.modal = null;
@@ -1292,8 +1476,9 @@
       return;
     } else if (a === 'dia') {
       E.diaSel = el.getAttribute('data-fecha'); ir('dia');
-    } else if (a === 'dia-turno' || a === 'dia-vienen' || a === 'dia-duerme') {
+    } else if (a === 'dia-turno' || a === 'dia-vienen' || a === 'dia-duerme' || a === 'dia-javi') {
       var val = el.getAttribute('data-valor');
+      if (a === 'dia-javi') { var dj = fecha(E.diaSel); escribirDia('Trabajo Javi', E.diaSel, { 'Tipo': val }, val ? 'Javi: ' + val.toLowerCase() : (dj && esFinde(dj) ? 'Quitado' : 'Javi: oficina')); return; }
       if (a === 'dia-turno') escribirDia('Turnos', E.diaSel, { 'Turno': val }, val ? 'Turno: ' + val : 'Turno quitado');
       else if (a === 'dia-vienen') escribirDia('Abuelos', E.diaSel, { 'Vienen': val }, val ? 'Vienen ' + val : 'Sin abuelos ese día');
       else escribirDia('Abuelos', E.diaSel, { 'Duerme': val }, val ? val + ' duerme esa noche' : 'Nadie duerme');
@@ -1331,14 +1516,30 @@
     } else if (a === 'ver-hechas') {
       E.verHechas = !E.verHechas; pintar();
     } else if (a === 'receta') {
-      E.recetaFila = +fila; E.paso = 0; E.ingredientes = {}; E.pesoReparto = ''; ir('cocina');
+      E.recetaFila = +fila;
+      var rAb = buscarFila('recetas', +fila), av = rAb ? avanceDe(rAb) : null;
+      E.paso = av ? av.p : 0; E.ingredientes = av ? av.i || {} : {}; E.pesoReparto = av ? av.w || '' : '';
+      ir('cocina');
+    } else if (a === 'reiniciar-receta') {
+      E.paso = 0; E.ingredientes = {}; E.pesoReparto = ''; borrarAvance(E.recetaFila); pintar();
+    } else if (a === 'fav') {
+      favorita(+fila);
+    } else if (a === 'archivar') {
+      archivarReceta();
+    } else if (a === 'filtro-rec') {
+      var fr = E.filtroRec, ft = el.getAttribute('data-tipo'), fvv = el.getAttribute('data-valor');
+      if (ft === 'todas') E.filtroRec = { buscar: fr.buscar };
+      else if (ft === 'fav') fr.fav = !fr.fav;
+      else fr[ft] = fr[ft] === fvv ? '' : fvv;
+      pintar();
     } else if (a === 'ing') {
-      var i = el.getAttribute('data-i'); E.ingredientes[i] = !E.ingredientes[i]; pintar();
+      var i = el.getAttribute('data-i'); E.ingredientes[i] = !E.ingredientes[i]; guardarAvance(); pintar();
     } else if (a === 'paso-ant') {
-      if (E.paso > 0) { E.paso--; pintar(); }
+      if (E.paso > 0) { E.paso--; guardarAvance(); pintar(); }
     } else if (a === 'paso-sig') {
       var r = buscarFila('recetas', E.recetaFila), n = r ? lineas(r.Pasos).length : 0;
-      if (E.paso < n - 1) { E.paso++; pintar(); } else ir('recetas');
+      if (E.paso < n - 1) { E.paso++; guardarAvance(); pintar(); }
+      else { borrarAvance(E.recetaFila); aviso('¡Receta terminada!'); ir('recetas'); }
     } else if (a === 'quien') {
       guardar('dc_quien', el.getAttribute('data-valor'));
       var botones = document.querySelectorAll('.quienes .opcion');
@@ -1452,8 +1653,14 @@
     }, false);
     document.addEventListener('input', function (ev) {
       if (ev.target && ev.target.id === 'nuevo-producto') sugerir(ev.target);
+      if (ev.target && ev.target.id === 'buscar-receta') {
+        E.filtroRec.buscar = ev.target.value;
+        var lr = $('lista-recetas');
+        if (lr) lr.innerHTML = listaRecetas();
+      }
       if (ev.target && ev.target.id === 'paso-peso') {
         E.pesoReparto = ev.target.value;
+        guardarAvance();
         var res = $('reparto-res');
         if (res) res.innerHTML = textoReparto(ev.target.getAttribute('data-pcts').split('|'));
       }

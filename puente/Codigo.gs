@@ -1,23 +1,27 @@
 // Dashboard Casa - Puente
-// Lee y escribe en la hoja "Dashboard Casa - Datos" para la web del marco y los móviles. Versión 3.
+// Lee y escribe en la hoja "Dashboard Casa - Datos" para la web del marco y los móviles. Versión 4.
 // Todas las peticiones llevan la clave guardada en Propiedades del script (CLAVE).
 
 var HOJA_ID = '1Wl00Z3r2i3W08eU_UQOllHnjiGICQYqSEyM13Zag0dU';
 var ZONA = 'Europe/Madrid';
-var PESTANAS = ['Calendario', 'Compra', 'Tareas', 'Recetas', 'Turnos', 'Abuelos'];
-var ESCRIBIBLES = ['Calendario', 'Compra', 'Tareas', 'Turnos', 'Abuelos'];
+var PESTANAS = ['Calendario', 'Compra', 'Tareas', 'Recetas', 'Turnos', 'Abuelos', 'Trabajo Javi'];
+var ESCRIBIBLES = ['Calendario', 'Compra', 'Tareas', 'Recetas', 'Turnos', 'Abuelos', 'Trabajo Javi'];
+var POR_DIA = ['Turnos', 'Abuelos', 'Trabajo Javi']; // pestañas con una fila por fecha
 var FINALES = ['Comprado', 'Hecha', 'Cancelado', 'Archivada'];
 var ESTADOS = ['Pendiente', 'Comprado', 'Hecha', 'Activo', 'Cancelado', 'Activa', 'Archivada'];
 var QUIENES = ['Javi', 'Rocío', 'Pantalla'];
 var DIAS_FINALES = 3; // días que se siguen enviando lo comprado o hecho (para deshacer)
 var DIAS_PASADOS = 35; // días pasados del calendario, turnos y abuelos que se envían (para ver semanas anteriores)
-var VERSION_PUENTE = 3;
+var VERSION_PUENTE = 4;
 var VALIDOS = {
   'Turno': ['Mañana', 'Doblete', 'Guardia', 'Retén', ''],
   'Vienen': ['Abuelos Lirio', 'Abuelos Cerezo', ''],
   'Duerme': ['Abuela Rosa', 'Abuela Encarni', ''],
+  'Tipo': ['Teletrabajo', 'Vacaciones', 'Festivo', 'Libre', ''],
   'Notas': null
 };
+// Celdas sueltas que la web puede cambiar (pestaña → columna → valores permitidos).
+var CAMPOS = { 'Recetas': { 'Favorita': ['Sí', 'No'] } };
 
 // ---------- Entrada ----------
 
@@ -78,7 +82,7 @@ function leerTodo() {
 }
 
 function clavePestana(n) {
-  return n.toLowerCase();
+  return n.toLowerCase().replace(/ /g, '_'); // «Trabajo Javi» → trabajo_javi
 }
 
 function leerConfig(ss) {
@@ -116,7 +120,7 @@ function seEnvia(nombre, o, hoy) {
     }
     return false;
   }
-  if (nombre === 'Calendario' || nombre === 'Turnos' || nombre === 'Abuelos') {
+  if (nombre === 'Calendario' || POR_DIA.indexOf(nombre) >= 0) {
     var fin = leerFecha(o['Hasta'] || o['Fecha']);
     if (fin && (hoy - fin) / 86400000 > DIAS_PASADOS) return false;
   }
@@ -185,6 +189,17 @@ function escribir(d, quien) {
 
     if (d.tipo === 'dia') return escribirDia(sh, cab, col, d, quien);
 
+    if (d.tipo === 'campo') {
+      var permitidos = CAMPOS[d.hoja] && CAMPOS[d.hoja][d.columna];
+      if (!permitidos) throw new Error('Columna no permitida');
+      if (permitidos.indexOf(d.valor) < 0) throw new Error('Valor no válido');
+      var fc = Number(d.fila);
+      if (!(fc > 1)) throw new Error('Fila no válida');
+      if (d.a !== undefined && sh.getRange(fc, 1).getDisplayValue() !== String(d.a)) throw new Error('La fila ha cambiado; vuelve a cargar');
+      sh.getRange(fc, col(d.columna)).setValue(d.valor);
+      return { ok: true };
+    }
+
     if (d.tipo === 'nueva') {
       var vals = d.valores || {};
       var nueva = primeraVacia(sh);
@@ -204,7 +219,7 @@ function escribir(d, quien) {
 
 // Turno, abuelos o quién duerme de un día: cambia la fila activa de esa fecha o crea una.
 function escribirDia(sh, cab, col, d, quien) {
-  if (d.hoja !== 'Abuelos' && d.hoja !== 'Turnos') throw new Error('Pestaña no permitida');
+  if (POR_DIA.indexOf(d.hoja) < 0) throw new Error('Pestaña no permitida');
   var f = String(d.fecha || '');
   if (!leerFecha(f)) throw new Error('Fecha no válida');
   var vals = d.valores || {};
@@ -228,7 +243,7 @@ function escribirDia(sh, cab, col, d, quien) {
   }
   for (var c in vals) if (vals.hasOwnProperty(c)) sh.getRange(fila, col(c)).setValue(vals[c] || '');
   var r = sh.getRange(fila, 1, 1, cab.length).getDisplayValues()[0];
-  var vacia = d.hoja === 'Turnos' ? !r[cab.indexOf('Turno')] : (!r[cab.indexOf('Vienen')] && !r[cab.indexOf('Duerme')]);
+  var vacia = d.hoja === 'Turnos' ? !r[cab.indexOf('Turno')] : d.hoja === 'Trabajo Javi' ? !r[cab.indexOf('Tipo')] : (!r[cab.indexOf('Vienen')] && !r[cab.indexOf('Duerme')]);
   if (vacia) sh.getRange(fila, col('Estado')).setValue('Cancelado');
   return { ok: true, fila: fila };
 }

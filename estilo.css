@@ -203,7 +203,8 @@ button[disabled] { opacity: .4; cursor: default; }
 
 /* Recetas y modo cocina */
 .recetas { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; overflow-y: auto; -webkit-flex: 1; flex: 1; min-height: 0; -webkit-align-content: flex-start; align-content: flex-start; }
-.receta { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; background: #fff; border: 1px solid #E6E2DA; border-radius: 18px; padding: 18px 20px; min-height: 96px; margin: 0 14px 14px 0; width: 100%; }
+.receta { position: relative; background: #fff; border: 1px solid #E6E2DA; border-radius: 18px; min-height: 96px; margin: 0 14px 14px 0; width: 100%; }
+.receta-abrir { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; width: 100%; min-height: 96px; padding: 16px 60px 16px 20px; }
 .receta b { font-size: 22px; }
 .receta .sub { font-size: 16px; margin-top: 4px; }
 .fav { color: #C26A00; }
@@ -487,3 +488,48 @@ body.oscuro, .oscuro .movil { background: #141311; color: #EDEAE4; }
 .oscuro .tecla.t-igual { background: #C26A00; border-color: #C26A00; color: #fff; }
 .grupo-p { text-transform: none; letter-spacing: 0; }
 .tecla { display: block; text-align: center; padding: 0; line-height: 60px; }
+/* v11: trabajo de Javi, hueco de abuelos, recetas con filtros, favoritas y avance */
+.chip-javi { background: #FDECEA; color: #B71C1C; }
+.chip-javi.festivo, .chip-javi.festivo .ico { background: #ECE9E2; color: #3D3A34; }
+.chip-vienen { border: 2px dashed #B5AFA3; color: #625D54; background: transparent; }
+.chip-vienen.urge { border-color: #C62828; color: #C62828; }
+.celda-num .vienen-hueco { margin-left: auto; padding: 2px 8px; border-radius: 999px; border: 2px dashed #B5AFA3; color: #625D54; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.celda-num .vienen-hueco.urge { border-color: #C62828; color: #C62828; background: #FFF5F5; }
+.javi-c { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; font-size: 13px; font-weight: 700; color: #C62828; margin-bottom: 6px; }
+.javi-c .ico { margin-right: 5px; -webkit-flex: none; flex: none; }
+.javi-c span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.javi-c.festivo { color: #3D3A34; }
+.ley .ico { margin-right: 6px; color: #C62828; }
+.recetas-cuerpo { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.filtros { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-bottom: 8px; }
+.filtro { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #DDD8CE; background: #fff; font-size: 15px; font-weight: 600; margin: 0 8px 8px 0; white-space: nowrap; }
+.filtro.activo { background: #1B1A17; border-color: #1B1A17; color: #fff; }
+.buscar { height: 48px; border-radius: 14px; border: 1px solid #DDD8CE; background: #fff; padding: 0 14px; font-size: 17px; margin-bottom: 12px; width: 100%; max-width: 420px; }
+.receta .para { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; font-size: 15px; font-weight: 600; color: #3D3A34; margin-top: 4px; }
+.receta .para .punto { margin-right: 6px; }
+.receta .seguir { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 700; color: #C26A00; }
+.fav-b { position: absolute; top: 8px; right: 8px; width: 48px; height: 48px; border-radius: 12px; color: #B5AFA3; text-align: center; }
+.fav-b .ico, .fav-c .ico { display: inline-block; vertical-align: middle; }
+.fav-b.on, .fav-c.on { color: #C26A00; }
+.fav-b.on path, .fav-c.on path { fill: #C26A00; }
+.fav-c { width: 48px; padding: 0; -webkit-justify-content: center; justify-content: center; margin-right: 8px; }
+.archivar { margin-top: 18px; color: #625D54; font-size: 15px; height: 42px; }
+.archivar .ico { margin-right: 8px; }
+.paso-cab { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.paso-cab span { -webkit-flex: 1; flex: 1; }
+.reiniciar { height: 38px; font-size: 15px; padding: 0 12px; }
+.modal .nota { margin-bottom: 12px; }
+.oscuro .chip-javi { background: #3A1F1E; color: #FF8A80; }
+.oscuro .chip-javi.festivo { background: #33312C; color: #EDEAE4; }
+.oscuro .chip-vienen, .oscuro .celda-num .vienen-hueco { border-color: #6B665C; color: #A8A296; background: transparent; }
+.oscuro .chip-vienen.urge, .oscuro .celda-num .vienen-hueco.urge { border-color: #FF8A80; color: #FF8A80; background: transparent; }
+.oscuro .javi-c, .oscuro .ley .ico { color: #FF8A80; }
+.oscuro .javi-c.festivo { color: #EDEAE4; }
+.oscuro .filtro, .oscuro .buscar { background: #1F1E1B; border-color: #3A3833; color: #EDEAE4; }
+.oscuro .filtro.activo { background: #EDEAE4; border-color: #EDEAE4; color: #141311; }
+.oscuro .receta .para { color: #D6D1C6; }
+.oscuro .archivar { color: #A8A296; }
+.celda-num .vienen-hueco, .celda-num .vienen-c { -webkit-flex: none; flex: none; }
+.javi-c.festivo span { white-space: normal; }
+.sem-dia.sem-falta { border: 2px dashed #C62828; color: #C62828; background: #FFF5F5; }
+.oscuro .sem-dia.sem-falta { border-color: #FF8A80; color: #FF8A80; background: transparent; }
