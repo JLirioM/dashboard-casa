@@ -6,7 +6,7 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '12'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '13'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
@@ -294,6 +294,7 @@
       var primera = !E.datos || !E.ultimaCargaReal;
       if (!E.ultimaCargaReal) { E.ultimaCargaReal = true; buscarVersion(); } // primera conexión tras arrancar: mira si hay versión nueva
       E.datos = r;
+      E.claveRecien = false;
       if (E.cola.length) { aplicarCola(); vaciarCola(); }
       E.error = null;
       E.ultimaCarga = new Date();
@@ -306,11 +307,17 @@
       E.error = err;
       clearTimeout(cargar.reintento);
       cargar.reintento = setTimeout(cargar, 15000); // sin conexión: reintenta pronto
-      if (err === 'Clave incorrecta') {
+      // Solo se borra la clave si se acaba de escribir mal. Si ya funcionaba, se guarda y se reintenta:
+      // un fallo pasajero del puente no debe dejar el marco pidiendo la clave.
+      if (err === 'Clave incorrecta' && E.claveRecien) {
+        E.claveRecien = false;
         guardar('dc_clave', null);
         E.datos = null;
         try { window.localStorage.removeItem('dc_datos'); } catch (e) { }
         aviso('La clave no es correcta. Escríbela otra vez.');
+      } else if (err === 'Clave incorrecta') {
+        clearTimeout(cargar.reintento);
+        cargar.reintento = setTimeout(cargar, 60000);
       }
       pintar();
     });
@@ -354,7 +361,7 @@
       else { aviso('Cambios guardados'); cargar(); }
     }, function (err) {
       E.vaciando = false;
-      if (err === 'Sin conexión' || err === 'Tarda demasiado') return; // se reintenta más tarde
+      if (err === 'Sin conexión' || err === 'Tarda demasiado' || err === 'Clave incorrecta') return; // se reintenta más tarde
       E.cola.shift();
       guardarCola();
       aviso('No se ha podido guardar un cambio: ' + err);
@@ -764,6 +771,7 @@
   }
 
   function estadoSync() {
+    if (E.error === 'Clave incorrecta') return '<span class="sync mal"><i></i>El puente no acepta la clave · datos de las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + ' · reintentando cada minuto (si sigue, cámbiala en Ajustes)</span>';
     if (E.error) return '<span class="sync mal"><i></i>Sin conexión · datos de las ' + (E.ultimaCarga ? horaTexto(E.ultimaCarga) : '--:--') + ' · reintentando' + (E.cola && E.cola.length ? ' · ' + E.cola.length + (E.cola.length === 1 ? ' cambio' : ' cambios') + ' sin enviar' : '') + '</span>';
     if (E.enVuelo) return '<span class="sync"><i class="amarillo"></i>Guardando…</span>';
     if (E.cola && E.cola.length) return '<span class="sync pendiente"><i></i>' + E.cola.length + (E.cola.length === 1 ? ' cambio' : ' cambios') + ' sin enviar: se mandarán al volver la conexión</span>';
@@ -1716,6 +1724,7 @@
       if (!cl) { aviso('Escribe la clave'); return; }
       if (!leer('dc_quien')) guardar('dc_quien', modo() === 'marco' ? 'Pantalla' : 'Javi');
       guardar('dc_clave', cl);
+      E.claveRecien = true;
       $('alta-clave').blur();
       E.vista = 'inicio';
       pintar();
@@ -1779,7 +1788,7 @@
       try { p[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ''); } catch (e) { }
     });
     if (p.quien && QUIENES.indexOf(p.quien) >= 0) guardar('dc_quien', p.quien);
-    if (p.clave) guardar('dc_clave', p.clave);
+    if (p.clave) { guardar('dc_clave', p.clave); E.claveRecien = true; }
     if (p.clave || p.quien) {
       try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) { window.location.hash = ''; }
     }
