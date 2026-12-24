@@ -6,10 +6,11 @@
 
   // ---------- Ajustes fijos ----------
 
-  var VERSION = '17'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
+  var VERSION = '18'; // súbela junto con version.txt en cada cambio: los aparatos se recargan solos
   var PUENTE = 'https://script.google.com/macros/s/AKfycbyvITjsuDBhZDR3dxBV4HudVnitNDg1RoMPeMl_YuB38G6gzcR1Rc3XAL4yhT0RxhT-NA/exec';
   var CADA_DATOS = 60 * 1000;
   var CADA_TIEMPO = 30 * 60 * 1000;
+  var OLVIDADA = 90 * 60 * 1000; // una receta abierta sin tocar hora y media se da por olvidada (el avance se recuerda igual)
   var NOCHE_TRAS = 60 * 1000; // en horario de noche, pasa a modo noche tras 1 min sin tocar
 
   // Los nombres de la familia no están en el código: llegan de la pestaña Config de la hoja (ver leerNombres).
@@ -58,7 +59,7 @@
   var E = {
     datos: null, vista: 'inicio', error: null, cargando: false, enVuelo: 0, marca: 0, ultimaCarga: null,
     tiempo: null, ultimoToque: ahoraMs(), diaPintado: '',
-    recien: {}, verComprados: false, verHechas: false, catTocada: false,
+    recien: {}, ocupado: {}, verComprados: false, verHechas: false, catTocada: false,
     recetaFila: null, paso: 0, ingredientes: {}, filtroRec: {}, cola: [], temp: null,
     fotoIdx: 0, fotoActual: null, fotoCache: {}, fotoOrden: [], fotoCambio: 0
   };
@@ -151,11 +152,14 @@
   var TILDES = { 'á': 'a', 'à': 'a', 'é': 'e', 'è': 'e', 'í': 'i', 'ï': 'i', 'ó': 'o', 'ò': 'o', 'ú': 'u', 'ü': 'u' };
   function norm(t) { return limpiar(t).toLowerCase().replace(/[áàéèíïóòúü]/g, function (c) { return TILDES[c]; }); }
   function reciente(f) { return !!f._cierre && ahoraMs() - f._cierre < DOS_HORAS; }
+  // Tachado en este aparato: también 2 horas (el marco no se recarga nunca y si no se quedaría a la vista).
+  function tocado(hoja, f) { return ahoraMs() - (E.recien[hoja + f.fila] || 0) < DOS_HORAS; }
   function puenteNuevo() { return !!(E.datos && E.datos.version >= 3); }
   function puenteV(n) { return !!(E.datos && E.datos.version >= n); }
   function clave(h) { return h.toLowerCase().replace(/ /g, '_'); } // «Trabajo …» → trabajo_…
   function filas(n) { return (E.datos && E.datos[n]) || []; }
 
+  function ultimoDia(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); }
   function eventosDe(d) {
     var r = [];
     filas('calendario').forEach(function (f) {
@@ -165,10 +169,10 @@
       var n = entre(base, d), hasta = fecha(f.Hasta), rep = f.Repetir || 'No', vale = false;
       if (n < 0 || (hasta && entre(hasta, d) > 0)) return;
       if (rep === 'Semanal') vale = n % 7 === 0;
-      else if (rep === 'Mensual') vale = d.getDate() === base.getDate();
-      else if (rep === 'Anual') vale = d.getDate() === base.getDate() && d.getMonth() === base.getMonth();
-      else vale = n === 0;
-      if (vale) r.push({ hora: f['Hora inicio'] || '', fin: f['Hora fin'] || '', titulo: f['Título'] || '', quien: f['Quién'] || 'Todos', lugar: f.Lugar || '' });
+      else if (rep === 'Mensual') vale = d.getDate() === Math.min(base.getDate(), ultimoDia(d)); // el día 31, en los meses cortos, el último
+      else if (rep === 'Anual') vale = d.getMonth() === base.getMonth() && d.getDate() === Math.min(base.getDate(), ultimoDia(d));
+      else vale = n === 0 || !!hasta; // sin repetir y con «Hasta»: dura varios días
+      if (vale) r.push({ fila: f.fila, rep: rep, hora: rep === 'No' && n > 0 ? '' : f['Hora inicio'] || '', fin: f['Hora fin'] || '', titulo: f['Título'] || '', quien: f['Quién'] || 'Todos', lugar: f.Lugar || '' });
     });
     r.sort(function (a, b) {
       var x = a.hora ? minutos(a.hora) : -1, y = b.hora ? minutos(b.hora) : -1;
@@ -177,10 +181,22 @@
     return r;
   }
 
+  function diaRosa(t) { return /dia rosa/.test(norm(t)); }
+  // Al cambiar el turno a mano se quita «Día rosa» de la nota; si no, «Mañana» seguiría saliendo como retén.
+  function valoresTurno(fechaTxt, turno) {
+    var v = { 'Turno': turno };
+    filas('turnos').forEach(function (f) {
+      if (f.Fecha === fechaTxt && f.Estado !== 'Cancelado' && diaRosa(f.Notas) && turno && turno !== 'Retén') {
+        v.Notas = limpiar(f.Notas.replace(/d[ií]a rosa/i, '').replace(/^[\s·,;-]+|[\s·,;-]+$/g, ''));
+      }
+    });
+    return v;
+  }
+
   function turnoDe(d) {
     var t = null;
     filas('turnos').forEach(function (f) {
-      if (f.Estado !== 'Cancelado' && TURNOS[f.Turno] && mismoDia(fecha(f.Fecha), d)) t = /dia rosa/.test(norm(f.Notas)) ? 'Retén' : f.Turno; // el día rosa es retén aunque venga como «Mañana»
+      if (f.Estado !== 'Cancelado' && TURNOS[f.Turno] && mismoDia(fecha(f.Fecha), d)) t = f.Turno === 'Mañana' && diaRosa(f.Notas) ? 'Retén' : f.Turno; // el día rosa viene como «Mañana»; si luego se cambia a guardia, manda la guardia
     });
     return t;
   }
@@ -228,14 +244,14 @@
 
   function compraVisible() {
     return filas('compra').filter(function (f) {
-      return f.Estado === 'Pendiente' || (f.Estado === 'Comprado' && (reciente(f) || E.recien['Compra' + f.fila]));
+      return f.Estado === 'Pendiente' || (f.Estado === 'Comprado' && (reciente(f) || tocado('Compra', f)));
     });
   }
   function compraPendiente() { return filas('compra').filter(function (f) { return f.Estado === 'Pendiente'; }); }
 
   function tareasVisibles() {
     var l = filas('tareas').filter(function (f) {
-      return f.Estado === 'Pendiente' || (f.Estado === 'Hecha' && (E.verHechas || reciente(f) || E.recien['Tareas' + f.fila]));
+      return f.Estado === 'Pendiente' || (f.Estado === 'Hecha' && (E.verHechas || reciente(f) || tocado('Tareas', f)));
     });
     l.sort(function (a, b) {
       var x = fecha(a['Fecha límite']), y = fecha(b['Fecha límite']);
@@ -361,9 +377,19 @@
   }
   function pasajero(err) { return /^(Sin conexión|Tarda demasiado|Respuesta no válida|Error \d+)$/.test(err); }
   function escribirPuente(obj, bien, mal) {
+    // Dos toques seguidos en lo mismo van uno detrás de otro: si se cruzaran, podría quedar guardado el primero.
+    var k = obj.tipo === 'nueva' ? null : obj.hoja + '|' + (obj.fila || obj.fecha);
+    if (k && E.ocupado[k]) { E.ocupado[k].push(function () { escribirPuente(obj, bien, mal); }); return; }
     E.marca++;
     if (E.cola.length) { encolar(obj); bien({ ok: true, encolado: true }); return; } // mantiene el orden
-    llamar(obj, function (r) { E.marca++; bien(r); }, function (err) {
+    if (k) E.ocupado[k] = [];
+    function libre() {
+      if (!k) return;
+      var l = E.ocupado[k];
+      delete E.ocupado[k];
+      l.forEach(function (fn) { fn(); });
+    }
+    llamar(obj, function (r) { E.marca++; bien(r); libre(); }, function (err) {
       E.marca++;
       if (pasajero(err)) {
         // Puede haber llegado aunque no contestara: antes de repetir una fila nueva se mira si ya está en la hoja.
@@ -373,6 +399,7 @@
         bien({ ok: true, encolado: true });
         pintar();
       } else if (mal) mal(err);
+      libre();
     });
   }
   function yaEnHoja(op, datos) {
@@ -420,7 +447,7 @@
       if (op.tipo === 'estado' || op.tipo === 'campo') {
         lista.forEach(function (f) {
           if (f.fila !== op.fila) return;
-          if (op.tipo === 'estado') { f.Estado = op.estado; E.recien[op.hoja + f.fila] = true; } else f[op.columna] = op.valor;
+          if (op.tipo === 'estado') { f.Estado = op.estado; E.recien[op.hoja + f.fila] = ahoraMs(); } else f[op.columna] = op.valor;
         });
       } else if (op.tipo === 'nueva') {
         var t = { fila: null, temporal: true }, k;
@@ -469,6 +496,8 @@
   }
   // «24 min», «1 min 30 seg», «2 h» → segundos. Solo cuentan los de 30 segundos o más. De «16-18 min» se coge el corto: para alargar está «+1 min».
   function duraciones(t) {
+    t = String(t).replace(/(\d+)[.,](\d+)\s*(?:horas?|h)\b/gi, function (x, a, b) { return Math.round(parseFloat(a + '.' + b) * 60) + ' min'; })
+      .replace(/(\d+)\s*(?:horas?|h)\s+y\s+media\b/gi, '$1 h 30 min').replace(/(\d+)\s*(?:horas?|h)\s+y\s+cuarto\b/gi, '$1 h 15 min').replace(/\bmedia hora\b/gi, '30 min');
     var re = /(\d+)(?:\s*[-–]\s*\d+)?\s*(horas?|h|minutos?|min|segundos?|seg)\b(?:\s*(?:y\s*)?(\d+)\s*(minutos?|min|segundos?|seg)\b)?/gi, m, l = [], vistos = {};
     var uni = function (u) { u = u.toLowerCase(); return u.charAt(0) === 'h' ? 3600 : (u.charAt(0) === 'm' ? 60 : 1); };
     while ((m = re.exec(t))) {
@@ -526,7 +555,7 @@
     var antes = f.Estado;
     var a = hoja === 'Compra' ? f.Producto : f.Tarea;
     f.Estado = nuevo;
-    E.recien[hoja + f.fila] = true;
+    E.recien[hoja + f.fila] = ahoraMs();
     E.enVuelo++;
     pintar();
     escribirPuente({ tipo: 'estado', hoja: hoja, fila: f.fila, estado: nuevo, a: a }, function () {
@@ -620,7 +649,9 @@
 
   function prepararFotos() {
     var ids = (E.datos && E.datos.fotos) || [];
-    if (E.fotoOrden.length === ids.length) return;
+    var firma = ids.slice(0).sort().join('|');
+    if (E.fotoFirma === firma) return; // mira cuáles son, no solo cuántas
+    E.fotoFirma = firma;
     E.fotoOrden = ids.slice(0);
     for (var i = E.fotoOrden.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1)), t = E.fotoOrden[i];
@@ -748,11 +779,12 @@
     return h;
   }
 
-  function filaEvento(e) {
+  function filaEvento(e, quitar) {
     return '<div class="ev"><span class="ev-hora">' + esc(e.hora || 'Todo el día') + '</span>' +
       '<i class="punto" style="background:' + esc(color(e.quien)) + '"></i>' +
-      '<span class="ev-titulo">' + esc(e.titulo) + (e.lugar ? '<span class="ev-lugar"> · ' + esc(e.lugar) + '</span>' : '') + '</span>' +
-      '<span class="ev-quien">' + esc(e.quien) + '</span></div>';
+      '<span class="ev-titulo">' + esc(e.titulo) + (quitar ? '<span class="ev-lugar"> · ' + esc(e.quien) + '</span>' : '') + (e.lugar ? '<span class="ev-lugar"> · ' + esc(e.lugar) + '</span>' : '') + '</span>' +
+      (quitar ? '' : '<span class="ev-quien">' + esc(e.quien) + '</span>') +
+      (quitar && e.fila ? '<button type="button" class="sec ev-quitar" data-accion="quitar-evento" data-fila="' + e.fila + '">Quitar</button>' : '') + '</div>';
   }
 
   function bloqueDia(d, vacioTexto) {
@@ -846,7 +878,7 @@
 
   function barra(titulo, sub, derecha, volverA, volverTexto) {
     var marco = modo() === 'marco';
-    return '<header class="barra">' + (marco || volverA ? '<button type="button" class="volver" data-ir="' + (volverA || 'inicio') + '">' + I.izq + (volverTexto || 'Inicio') + '</button>' : '') +
+    return '<header class="barra' + (titulo.length > 34 ? ' larga' : '') + '">' + (marco || volverA ? '<button type="button" class="volver" data-ir="' + (volverA || 'inicio') + '">' + I.izq + (volverTexto || 'Inicio') + '</button>' : '') +
       '<div class="barra-t"><h1>' + titulo + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' +
       (derecha || '') + (marco ? '<span class="reloj-p js-hora">' + horaTexto() + '</span>' : '') + '</header>';
   }
@@ -1012,7 +1044,7 @@
       '<button type="button" class="principal" data-accion="anadir-tarea">' + I.mas + '<span>Añadir</span></button></div><div class="columnas">';
     var todas = tareasVisibles();
     PARA.forEach(function (p) {
-      var l = todas.filter(function (f) { return (f.Para || OFI) === p; });
+      var l = todas.filter(function (f) { return (PARA.indexOf(f.Para || OFI) >= 0 ? f.Para || OFI : 'Los dos') === p; }); // que ninguna tarea se quede sin columna
       var pend = l.filter(function (f) { return f.Estado === 'Pendiente'; }).length;
       h += '<section class="bloque col"><div class="col-cab"><i class="punto g" style="background:' + esc(color(p)) + '"></i><h2>' + esc(p) + '</h2><span class="sub">' + pend + ' pendientes</span></div>';
       if (!l.length) h += '<div class="nada">Nada pendiente</div>';
@@ -1157,6 +1189,29 @@
     for (var k in E.ingredientes) if (E.ingredientes[k]) return true;
     return false;
   }
+  // Quitar un evento desde la vista del día. No se borra de la hoja: queda como Cancelado y se puede deshacer.
+  function quitarEvento(fila) {
+    var f = buscarFila('calendario', fila);
+    if (!f) return;
+    var serie = /^(Semanal|Mensual|Anual)$/.test(f.Repetir || '');
+    function poner(estado, texto, deshacer) {
+      var antes = f.Estado;
+      f.Estado = estado;
+      E.enVuelo++;
+      pintar();
+      escribirPuente({ tipo: 'estado', hoja: 'Calendario', fila: f.fila, estado: estado, a: f.Fecha }, function () {
+        E.enVuelo--;
+        aviso(texto, deshacer);
+        cargar();
+      }, function (err) {
+        E.enVuelo--;
+        f.Estado = antes;
+        aviso('No se ha guardado: ' + err);
+        pintar();
+      });
+    }
+    poner('Cancelado', (f['Título'] || 'Evento') + (serie ? ': quitado con todas sus repeticiones' : ' quitado'), function () { poner('Activo', 'Recuperado'); });
+  }
   function favorita(fila) {
     var r = buscarFila('recetas', fila);
     if (!r) return;
@@ -1216,7 +1271,7 @@
         '<span class="item-texto">' + esc(p.nombre) + (larga ? '<span class="ing-largo">' + esc(p.cant) + '</span>' : '') + (p.nota ? '<span class="ing-nota">' + esc(p.nota) + '</span>' : '') + '</span>' +
         (p.cant && !larga ? '<span class="ing-cant">' + esc(p.cant) + '</span>' : '') + '</button>' +
         // En una línea larga («Conejo: tomillo y ajo…») el nombre no es un producto: sin carrito.
-        (larga ? '<span class="ing-compra-vacio"></span>' : '<button type="button" class="ing-compra' + (ya ? ' en-lista' : '') + '" data-accion="ing-compra" data-i="' + i + '" aria-label="' + (ya ? 'Ya está en la compra' : 'Añadir a la compra') + '">' + (ya ? I.carroOk : I.carroMas) + '</button>') + '</div>';
+        (larga || /^agua( |$)/.test(norm(p.nombre)) ? '<span class="ing-compra-vacio"></span>' : '<button type="button" class="ing-compra' + (ya ? ' en-lista' : '') + '" data-accion="ing-compra" data-i="' + i + '" aria-label="' + (ya ? 'Ya está en la compra' : 'Añadir a la compra') + '">' + (ya ? I.carroOk : I.carroMas) + '</button>') + '</div>';
     });
     if (!ings.length) h += '<div class="nada">Sin ingredientes apuntados</div>';
     if (notas.length) {
@@ -1230,7 +1285,8 @@
       h += '<div class="paso-cab"><span>Paso ' + (E.paso + 1) + ' de ' + pasos.length + '</span>' +
         (hayAvance() ? '<button type="button" class="sec reiniciar" data-accion="reiniciar-receta">Empezar de nuevo</button>' : '') + '</div><div class="barras">';
       for (var i = 0; i < pasos.length; i++) h += '<i class="' + (i <= E.paso ? 'on' : '') + '"></i>';
-      h += '</div><p class="paso-texto">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')).replace(/(\d) (%|g\b|min\b|seg\b)/g, '$1&nbsp;$2') + '</p>' + reparto(pasos[E.paso]) + temporizadores(pasos[E.paso]) +
+      var lp = pasos[E.paso].length; // los pasos largos, con letra más pequeña para que quepan sin desplazar
+      h += '</div><p class="paso-texto' + (lp > 290 ? ' p3' : lp > 190 ? ' p2' : lp > 130 ? ' p1' : '') + '">' + esc(pasos[E.paso].replace(/^\d+[\.\)]\s*/, '')).replace(/(\d) (%|g\b|min\b|seg\b)/g, '$1&nbsp;$2') + '</p>' + reparto(pasos[E.paso]) + temporizadores(pasos[E.paso]) +
         '<div class="paso-botones"><button type="button" class="sec grande" data-accion="paso-ant"' + (E.paso === 0 ? ' disabled' : '') + '>' + I.izqG + 'Anterior</button>' +
         '<button type="button" class="principal grande" data-accion="paso-sig">' + (E.paso === pasos.length - 1 ? 'Terminado' : 'Siguiente') + I.derG + '</button></div>';
     } else {
@@ -1402,7 +1458,7 @@
     ev.slice(0, 3).forEach(function (e) { lineasM.push((e.hora ? e.hora + ' · ' : '') + e.titulo + ' · ' + e.quien); });
     if (!lineasM.length) lineasM.push('Nada apuntado');
     lineasM.forEach(function (x) { h += '<span>' + esc(x) + '</span>'; });
-    h += '</span><span class="fp-col der">' + (w ? '<span>' + I.luna + 'Esta noche ' + w.min + '° · Mañana ' + w.maxManana + '°</span>' : '') +
+    h += '</span><span class="fp-col der">' + (w ? '<span>' + I.luna + 'Esta noche ' + (madrugada ? w.min : w.minManana) + '° · ' + (madrugada ? 'Hoy ' + w.max : 'Mañana ' + w.maxManana) + '°</span>' : '') +
       '<span class="n-peq">Toca para encender · modo noche de ' + esc(cfg('Modo noche desde', '23:00')) + ' a ' + esc(cfg('Modo noche hasta', '07:00')) + '</span></span></span></button>';
     return h;
   }
@@ -1466,7 +1522,7 @@
   function avisos() {
     var r = [], h = hoy(), m = sumar(h, 1), tm = turnoDe(m), am = abuelosDe(m), w = E.tiempo && E.tiempo.daily;
     if (new Date().getHours() >= 12 && faltaAbuela(h)) r.push({ t: 'Esta noche falta abuela para dormir', fecha: textoFecha(h), duerme: true });
-    if (faltanAbuelos(m)) r.push({ t: 'Mañana faltan abuelos: ' + motivoAbuelos(m).toLowerCase(), fecha: textoFecha(m), vienen: true });
+    if (faltanAbuelos(m)) r.push({ t: 'Mañana faltan abuelos: ' + motivoAbuelos(m), fecha: textoFecha(m), vienen: true });
     if (tm) r.push({ t: 'Mañana ' + TUR + ' tiene turno ' + TURNO_LARGO[tm], turno: tm });
     var tjm = trabajoDe(m), yaDicho = tjm && tjm.tipo === 'Teletrabajo' && am.vienen;
     if (tjm && tjm.tipo === 'Teletrabajo') r.push({ t: 'Mañana ' + OFI + ' teletrabaja' + (am.vienen ? ': ' + am.vienen + ' pueden venir media hora más tarde' : ''), ofi: 'Teletrabajo' });
@@ -1534,7 +1590,7 @@
     var rel = n === 0 ? 'Hoy' : (n === 1 ? 'Mañana' : (n === -1 ? 'Ayer' : ''));
     var h = barra(mayus(DIAS[d.getDay()]) + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()], rel, '', 'calendario', 'Calendario') + '<div class="dia-vista">';
     h += '<section class="panel dia-ev"><div class="panel-cab"><h2>Eventos</h2></div><div class="lista">';
-    if (ev.length) ev.forEach(function (e) { h += filaEvento(e); });
+    if (ev.length) ev.forEach(function (e) { h += filaEvento(e, true); });
     else h += '<div class="nada">Nada apuntado</div>';
     h += '</div><div class="form form-ev"><label class="oculto" for="ev-hora">Hora</label><input id="ev-hora" type="text" inputmode="numeric" placeholder="17:30" autocomplete="off">' +
       '<label class="oculto" for="ev-titulo">Qué</label><input id="ev-titulo" type="text" placeholder="Añadir evento…" autocomplete="off">' +
@@ -1544,7 +1600,7 @@
     h += '<section class="panel dia-sel">';
     if (!puenteNuevo()) h += '<p class="nota">Para cambiar turnos y abuelos desde aquí hay que actualizar el puente.</p>';
     h += selector('Turno de ' + TUR, 'dia-turno', [['', 'Sin turno'], ['Mañana', 'Mañana'], ['Doblete', 'Doblete'], ['Guardia', 'Guardia'], ['Retén', 'Retén', 'op-reten']], t);
-    var tj = trabajoDe(d), notaAb = hacenFaltaAbuelos(d) ? 'Ese día hacen falta abuelos: ' + motivoAbuelos(d).toLowerCase() + '.' : '';
+    var tj = trabajoDe(d), notaAb = hacenFaltaAbuelos(d) ? 'Ese día hacen falta abuelos: ' + motivoAbuelos(d) + '.' : '';
     if (teletrabaja(d)) notaAb += (notaAb ? ' ' : '') + OFI + ' teletrabaja: pueden venir media hora más tarde.';
     h += selector('Trabajo de ' + OFI, 'dia-ofi', [['', esFinde(d) ? 'No trabaja' : 'Oficina'], ['Teletrabajo', 'Teletrabajo'], ['Vacaciones', 'Vacaciones'], ['Libre', 'Libre'], ['Festivo', 'Festivo']],
       tj && tj.tipo !== 'Oficina' ? tj.tipo : '', puenteV(4) ? '' : 'Para cambiarlo desde aquí hay que actualizar el puente.');
@@ -1594,6 +1650,20 @@
     });
   }
 
+  // Lo que se está escribiendo no se pierde si la pantalla se repinta (llegan datos nuevos, se cierra el teclado…).
+  var CAMPOS = '#nuevo-producto, #nueva-cat, #nueva-tarea, #nueva-para, #nueva-urgente, #ev-hora, #ev-titulo, #ev-quien';
+  function leerCampos(app) {
+    var r = {};
+    [].forEach.call(app.querySelectorAll(CAMPOS), function (x) { r[x.id] = x.type === 'checkbox' ? x.checked : x.value; });
+    return r;
+  }
+  function ponerCampos(app, v) {
+    [].forEach.call(app.querySelectorAll(CAMPOS), function (x) {
+      if (!v.hasOwnProperty(x.id)) return;
+      if (x.type === 'checkbox') x.checked = v[x.id]; else x.value = v[x.id];
+    });
+  }
+
   function pintar() {
     var act = document.activeElement;
     if (act && /^(INPUT|SELECT|TEXTAREA)$/.test(act.tagName) && act.id !== 'alta-clave') { E.pendiente = true; return; }
@@ -1628,10 +1698,10 @@
       if (sy) sy.outerHTML = estadoSync();
     } else {
       var lugar = E.vista + '|' + (E.vista === 'cocina' ? E.recetaFila : E.vista === 'dia' ? E.diaSel : E.vista === 'calendario' ? E.semana + '/' + E.conPasados : '');
-      var mismo = lugar === E.lugar, sitios = mismo ? leerScroll(app) : null, y = window.pageYOffset || 0;
+      var mismo = lugar === E.lugar, sitios = mismo ? leerScroll(app) : null, escrito = mismo ? leerCampos(app) : null, y = window.pageYOffset || 0;
       app.innerHTML = h;
       E.html = sinHora;
-      if (mismo) { ponerScroll(app, sitios); if (y && window.pageYOffset !== y) window.scrollTo(0, y); }
+      if (mismo) { ponerScroll(app, sitios); ponerCampos(app, escrito); if (y && window.pageYOffset !== y) window.scrollTo(0, y); }
       E.lugar = lugar;
     }
     if (E.enfocar && $('nuevo-producto')) { E.enfocar = false; try { $('nuevo-producto').focus(); } catch (e) { } }
@@ -1652,7 +1722,13 @@
     aviso.t = setTimeout(function () { a.className = 'aviso'; E.deshacer = null; }, deshacer ? 6000 : 3500);
   }
 
+  // En el iPhone, tocar un botón no quita el foco del campo, y con el foco puesto la pantalla no se repinta.
+  function soltarCampo() {
+    var a = document.activeElement;
+    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { try { a.blur(); } catch (e) { } }
+  }
   function ir(v) {
+    soltarCampo();
     if (v === 'fotos') { E.fotoCambio = ahoraMs(); if (!E.fotoActual) siguienteFoto(); }
     if (v !== 'noche') E.nocheManual = false;
     if ((v === 'calendario' || v === 'agenda' || v === 'abuelos') && E.vista !== 'calendario' && E.vista !== 'dia') { E.semana = 0; E.conPasados = false; }
@@ -1698,12 +1774,15 @@
       var info = infoProducto(p), cat = E.catTocada && sel ? sel.value : categoriaDe(p);
       inp.value = '';
       inp.blur();
+      if (sel) sel.value = 'Otros';
       E.catTocada = false;
       if ($('sugerencias')) $('sugerencias').innerHTML = '';
       anadirProducto(info ? info.p : p, cat);
     } else if (a === 'habitual' || a === 'sugerencia') {
       var campo = $('nuevo-producto');
       if (campo) { campo.value = ''; campo.blur(); }
+      if ($('nueva-cat')) $('nueva-cat').value = 'Otros';
+      E.catTocada = false;
       if ($('sugerencias')) $('sugerencias').innerHTML = '';
       anadirProducto(el.getAttribute('data-p'), categoriaDe(el.getAttribute('data-p')));
     } else if (a === 'duerme') {
@@ -1747,19 +1826,22 @@
     } else if (a === 'dia-turno' || a === 'dia-vienen' || a === 'dia-duerme' || a === 'dia-ofi') {
       var val = el.getAttribute('data-valor');
       if (a === 'dia-ofi') { var dj = fecha(E.diaSel); escribirDia('Trabajo ' + OFI, E.diaSel, { 'Tipo': val }, val ? OFI + ': ' + val.toLowerCase() : (dj && esFinde(dj) ? 'Quitado' : OFI + ': oficina')); return; }
-      if (a === 'dia-turno') escribirDia('Turnos', E.diaSel, { 'Turno': val }, val ? 'Turno: ' + val : 'Turno quitado');
+      if (a === 'dia-turno') escribirDia('Turnos', E.diaSel, valoresTurno(E.diaSel, val), val ? 'Turno: ' + val : 'Turno quitado');
       else if (a === 'dia-vienen') escribirDia('Abuelos', E.diaSel, { 'Vienen': val }, val ? 'Vienen ' + val : 'Sin abuelos ese día');
       else escribirDia('Abuelos', E.diaSel, { 'Duerme': val }, val ? val + ' duerme esa noche' : 'Nadie duerme');
     } else if (a === 'anadir-evento') {
       var tit = limpiar($('ev-titulo').value), hora = limpiar($('ev-hora').value), quien2 = $('ev-quien').value;
       if (!tit) { $('ev-titulo').focus(); return; }
       if (/^\d{1,2}:?$/.test(hora)) hora = hora.replace(':', '') + ':00';
-      if (hora && !/^\d{1,2}:\d{2}$/.test(hora)) { aviso('Escribe la hora como 17:30, o déjala vacía'); return; }
+      if (hora && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(hora)) { aviso('Escribe la hora como 17:30, o déjala vacía'); return; }
       if (hora.length === 4) hora = '0' + hora;
+      $('ev-titulo').value = ''; $('ev-hora').value = ''; $('ev-quien').value = 'Todos'; E.horaPrev = '';
       $('ev-titulo').blur(); $('ev-hora').blur();
       var vals = { 'Fecha': E.diaSel, 'Hora inicio': hora, 'Título': mayus(tit), 'Quién': quien2, 'Repetir': 'No', 'Estado': 'Activo' };
       var temp = {}; for (var kk in vals) temp[kk] = vals[kk];
       nuevaFila('Calendario', vals, temp, 'Evento añadido');
+    } else if (a === 'quitar-evento') {
+      quitarEvento(fila);
     } else if (a === 'tema') {
       guardar('dc_tema', el.getAttribute('data-valor')); pintar();
     } else if (a === 'anadir-tarea') {
@@ -1767,6 +1849,7 @@
       if (!tx) { if (it) it.focus(); return; }
       var para = $('nueva-para').value, urg = $('nueva-urgente').checked;
       it.value = '';
+      $('nueva-urgente').checked = false;
       it.blur();
       nuevaFila('Tareas', { 'Tarea': mayus(tx), 'Para': para, 'Prioridad': urg ? 'Alta' : 'Normal', 'Estado': 'Pendiente' },
         { Tarea: mayus(tx), Para: para, Prioridad: urg ? 'Alta' : 'Normal', Estado: 'Pendiente' }, 'Tarea añadida');
@@ -1841,7 +1924,7 @@
         if (t.disabled) return;
         var dIr = t.getAttribute('data-ir'), dAc = t.getAttribute('data-accion');
         if (dIr) { ir(dIr); if (dIr === 'noche') E.nocheManual = true; return; }
-        if (dAc) { accion(dAc, t); return; }
+        if (dAc) { if (!/^(LABEL|INPUT|SELECT|TEXTAREA|OPTION)$/.test(ev.target.tagName) && dAc !== 'nada') soltarCampo(); accion(dAc, t); return; }
       }
       t = t.parentNode;
     }
@@ -1857,8 +1940,10 @@
     if (!E.datos || !leer('dc_clave')) return;
     if (E.cola.length && ahoraMs() - (E.intentoCola || 0) > 30000) vaciarCola();
     if (modo() !== 'marco') return;
-    if (E.vista === 'cocina' || E.vista === 'ajustes' || E.temp) return;
-    var quieto = ahoraMs() - E.ultimoToque, noche = esNoche();
+    var quieto = ahoraMs() - E.ultimoToque;
+    if (E.temp && E.temp.sonando && ahoraMs() - E.temp.sonando > 30 * 60000) { E.temp = null; guardarTemp(); pintar(); }
+    if (E.temp || (E.vista === 'cocina' && quieto < OLVIDADA) || (E.vista === 'ajustes' && quieto < 10 * 60000)) return;
+    var noche = esNoche();
     if (noche) {
       if (E.vista !== 'noche' && quieto > NOCHE_TRAS) ir('noche');
       return;

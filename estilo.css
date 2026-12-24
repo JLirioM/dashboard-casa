@@ -1,5 +1,6 @@
 /* Dashboard Casa. Sin variables CSS, sin grid y sin gap en flex: así funciona en navegadores Android antiguos. */
-html, body { margin: 0; padding: 0; background: #F4F2ED; color: #1B1A17; }
+html, body { margin: 0; padding: 0; color: #1B1A17; }
+body { background: #F4F2ED; } /* solo en body: así el fondo oscuro llena toda la ventana */
 body { font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 * { box-sizing: border-box; }
 h1, h2, p { margin: 0; }
@@ -586,3 +587,21 @@ body.oscuro, .oscuro .movil { background: #141311; color: #EDEAE4; }
 .p-tareas.vacia { padding-top: 12px; padding-bottom: 12px; }
 .p-tareas.vacia .panel-cab { margin-bottom: 0; }
 .modo-movil .m-cab h1 { font-size: 24px; white-space: nowrap; }
+
+/* v18: quitar un evento desde la vista del día */
+.ev-quitar { height: 44px; padding: 0 14px; margin-left: 12px; font-size: 15px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+
+.ev-quitar { height: 40px; margin: 5px 0 5px 12px; }
+.dia-ev .ev-titulo { white-space: normal; overflow: visible; padding: 4px 0; }
+.modo-movil .av { height: auto; min-height: 38px; padding-top: 5px; padding-bottom: 5px; line-height: 1.25; }
+.modo-movil .barra.larga h1 { font-size: 22px; line-height: 1.2; }
+.modo-movil .temp-pill.en-linea { display: -webkit-flex; display: flex; width: 100%; box-sizing: border-box; margin-right: 0; padding-left: 12px; }
+.modo-movil .temp-pill.en-linea .temp-que { display: none; }
+.modo-movil .temp-pill.en-linea b { -webkit-flex: 1; flex: 1; }
+/* Letra del paso según lo largo que sea */
+.paso-texto.p1 { font-size: 38px; line-height: 1.25; }
+.paso-texto.p2 { font-size: 31px; line-height: 1.3; }
+.paso-texto.p3 { font-size: 25px; line-height: 1.25; }
+.modo-movil .paso-texto.p1 { font-size: 25px; }
+.modo-movil .paso-texto.p2 { font-size: 23px; }
+.modo-movil .paso-texto.p3 { font-size: 21px; }
